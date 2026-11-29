@@ -54,7 +54,7 @@ async function getConfig() {
     lastResult: value.lastResult || null,
     lastCategoryCursor: Number(value.lastCategoryCursor) || 0,
     sourceDeskUrl: SOURCE_DESK_URL,
-    imagePolicy: 'Verified original image, minimum 900px on its shortest edge; UHD preferred',
+    imagePolicy: 'Verified original image; 900px shortest edge preferred (Pixabay fallback minimum 720px); UHD preferred',
     researchSources: ['Google Trends', 'RADAR Global News'],
     dailyCategoryCoverage: true,
     mode: 'autonomous-trends-and-global-news-manager',
@@ -94,7 +94,11 @@ function is4k(photo) {
 function isPublishableImage(photo) {
   const width = Number(photo?.width) || 0;
   const height = Number(photo?.height) || 0;
-  return Boolean(photo?.url && /^https:\/\//i.test(photo.url) && Math.min(width, height) >= MIN_FEATURED_IMAGE_EDGE);
+  // Pixabay's public large-image rendition is commonly 1280x853 even when
+  // its original upload is larger. Accept that verified editorial size while
+  // keeping the stricter 900px short-edge threshold for other providers.
+  const minimumEdge = String(photo?.source || '').toLowerCase().includes('pixabay') ? 720 : MIN_FEATURED_IMAGE_EDGE;
+  return Boolean(photo?.url && /^https:\/\//i.test(photo.url) && Math.min(width, height) >= minimumEdge && Math.max(width, height) >= 1200);
 }
 
 function topicWords(value) {
@@ -476,7 +480,7 @@ async function run() {
       const photo = await verifiedFeaturedImage(title,fullSources,selected.region||'WORLD');
       if (!photo || !isPublishableImage(photo)) {
         result.held += 1;
-        result.notes.push({category:category.name,id:String(selected._id),outcome:'retry',reason:'No relevant, verified image of at least 900px on its shortest edge was available. The lead remains eligible for a later retry.'});
+        result.notes.push({category:category.name,id:String(selected._id),outcome:'retry',reason:'No relevant, verified image at the required resolution was available. The lead remains eligible for a later retry.'});
         continue;
       }
       if (is4k(photo)) result.verified4kImages += 1;

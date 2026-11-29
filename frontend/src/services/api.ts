@@ -718,8 +718,12 @@ export interface RadarAutoManageStatus {
     mediaAttached?: number
     verified4kImages?: number
     videosAttached?: number
+    topicSearches?: number
+    topicSearchArticles?: number
+    topicSearchErrors?: string[]
     notes?: { id?: string; title?: string; category?: string; status?: string; topic?: string; error?: string; outcome?: string; reason?: string; media?: boolean }[]
   } | null
+  activityHistory?: { runAt: string; drafted: number; published: number; held: number; categoriesAttempted: number; topicSearches: number; topicSearchArticles: number; notes: { id?: string; title?: string; category?: string; topic?: string; outcome?: string; reason?: string; error?: string }[] }[]
   configured: boolean
   intervalMinutes: number
   sourceDeskUrl?: string
@@ -1239,6 +1243,7 @@ export const adminAPI = {
       ownerId: payload?.ownerId || '',
       lastRunAt: payload?.lastRunAt || null,
       lastResult: payload?.lastResult || null,
+      activityHistory: Array.isArray(payload?.activityHistory) ? payload.activityHistory : [],
       configured: payload?.configured === true,
       intervalMinutes: Number(payload?.intervalMinutes || 15),
       mode: 'autonomous-publish-with-safeguards',

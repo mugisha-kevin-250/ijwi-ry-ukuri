@@ -205,11 +205,8 @@ function renderPrerenderedListingPage(articles, shell, options) {
   const cards = stories.map((article, index) => {
     const url = articleUrl(article)
     const image = mediaUrl(article.featuredImage) || SITE_URL + '/icons/icon-512x512.png'
-    const summary = String(article.metaDescription || article.summary || article.content || '')
-      .replace(/<[^>]*>/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .slice(0, 260)
+    const summarySource = article.metaDescription || article.summary || article.excerpt || article.content || article.body || article.text || ''
+    const summary = articlePlainText(summarySource).join(' ').slice(0, 260)
     const stamp = isoStamp(publishedStamp(article))
     const author = article.author?.fullName || article.author?.username || ''
     const meta = htmlEscape(article.category?.name || 'News') +
@@ -481,19 +478,22 @@ async function main() {
     }
   }
   if (articlesUnread) {
-    // Nothing is rewritten. A server that did not answer in time is not news
-    // about the stories, and overwriting the article list with an empty one
-    // would tell a search engine that the newsroom went quiet the day it was
-    // busiest. The files already in public/ stay live; run `npm run sitemap`
-    // again once the API answers.
-    console.warn('sitemap: keeping the files already in public/, none were rewritten')
-    // Render crawlable landing pages from the last known-good sitemap when the
-    // free backend is asleep. Never replace a populated sitemap with an empty one.
-    const fallbackArticles = articlesFromExistingSitemap()
-    writePrerenderedLandingPages(fallbackArticles)
-    console.log('sitemap: landing pages used ' + fallbackArticles.length + ' last-known-good article URLs')
-    return
+    // Do not deploy a thin or fabricated listing from URL slugs. A successful
+    // HTTP response is required before publishing SEO landing pages. Failing
+    // the build preserves the last live Firebase deployment until the API is
+    // awake and real article titles/excerpts can be rendered.
+    throw new Error('Cannot generate indexable /articles page: published articles API is unavailable; retry the deployment when the backend responds')
   }
+
+  const indexableArticles = articles.filter((article) =>
+    article && typeof article.slug === 'string' && article.slug.trim() &&
+    typeof article.title === 'string' && article.title.trim()
+  )
+  if (indexableArticles.length < 3) {
+    throw new Error('Cannot generate indexable /articles page: expected at least 3 real published stories, received ' + indexableArticles.length + '. Refusing to deploy a Soft 404 listing.')
+  }
+
+  articles = indexableArticles
   writePrerenderedArticles(articles)
   writePrerenderedLandingPages(articles)
   try {

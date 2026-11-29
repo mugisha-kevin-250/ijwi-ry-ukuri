@@ -16,6 +16,20 @@ if (!contentRoots.some((directory) => fs.existsSync(directory))) {
   process.exit(0)
 }
 
+const articlesListingPath = path.join(dist, 'articles.html')
+if (fs.existsSync(articlesListingPath)) {
+  const listing = fs.readFileSync(articlesListingPath, 'utf8')
+  const storyLinks = [...listing.matchAll(/href=["']https:\/\/www\.radartimes\.2bd\.net\/article\//g)].length +
+    [...listing.matchAll(/href=["']\/article\//g)].length
+  const hasCanonical = /<link rel=["']canonical["'] href=["']https:\/\/www\.radartimes\.2bd\.net\/articles["']/.test(listing)
+  const hasHeading = /<h1[>\s]/i.test(listing)
+  const hasUsefulText = listing.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, ' ').replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().length > 1800
+  if (storyLinks < 3 || !hasCanonical || !hasHeading || !hasUsefulText) {
+    throw new Error('Refusing to deploy /articles: prerendered listing failed SEO content checks (story links=' + storyLinks + ', canonical=' + hasCanonical + ', heading=' + hasHeading + ', useful text=' + hasUsefulText + ')')
+  }
+  console.log('SEO validation: /articles contains ' + storyLinks + ' story links, a canonical URL, a heading and substantial readable HTML')
+}
+
 const builtIndex = fs.readFileSync(builtIndexPath, 'utf8')
 const moduleScript = builtIndex.match(/<script\b(?=[^>]*\btype=["']module["'])(?=[^>]*\bsrc=["']\/assets\/)[^>]*>\s*<\/script>/i)?.[0]
 

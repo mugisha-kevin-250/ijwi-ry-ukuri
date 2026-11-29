@@ -81,6 +81,8 @@ export default function AdminSystemHealthPage() {
     ['Weather provider', health?.wired.weather === true, null],
     ['Google translation', health?.wired.translate === true, null],
     ['Pixabay image fallback', health?.wired.pixabay === true, health?.wired.pixabay === true ? null : 'Set PIXABAY_API_KEY in the backend environment'],
+    ['World News API research', health?.wired.worldNews === true, health?.wired.worldNews === true ? null : 'Set WORLD_NEWS_API_KEY in Render'],
+    ['Background scheduler', health?.wired.scheduler === true, health?.wired.scheduler === true ? null : 'Set ENABLE_SCHEDULER=true in Render'],
   ] as const
 
   return (

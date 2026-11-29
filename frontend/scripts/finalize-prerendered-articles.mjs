@@ -23,7 +23,7 @@ if (fs.existsSync(articlesListingPath)) {
     [...listing.matchAll(/href=["']\/article\//g)].length
   const hasCanonical = /<link rel=["']canonical["'] href=["']https:\/\/www\.radartimes\.2bd\.net\/articles["']/.test(listing)
   const hasHeading = /<h1[>\s]/i.test(listing)
-  const hasUsefulText = listing.replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().length > 1800
+  const hasUsefulText = listing.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, ' ').replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().length > 1800
   if (storyLinks < 3 || !hasCanonical || !hasHeading || !hasUsefulText) {
     throw new Error('Refusing to deploy /articles: prerendered listing failed SEO content checks (story links=' + storyLinks + ', canonical=' + hasCanonical + ', heading=' + hasHeading + ', useful text=' + hasUsefulText + ')')
   }

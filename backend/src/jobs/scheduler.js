@@ -104,7 +104,7 @@ const JOBS = {
   'radar-auto-manage': {
     manual: true,
     every: '*/15 * * * *',
-    summary: 'Research Google Trends across configured regions and refresh RADAR Global News; build source-backed daily coverage across active categories, verify genuine 4K featured images, attach available publisher video, and publish at most one eligible story per pass.',
+    summary: 'Research Google Trends across configured regions and refresh RADAR Global News; build source-backed daily coverage across active categories, verify relevant high-resolution featured images (UHD preferred), attach available publisher video, and publish at most two eligible stories per pass.',
     run: () => autoManageService.run(),
   },
   'weekly-pay': {

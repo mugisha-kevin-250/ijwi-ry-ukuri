@@ -315,8 +315,8 @@ async function relatedGlobalLeads(lead) {
  * RADAR manages the newsroom from its own Global News desk. It refreshes the
  * same underlying feed collection shown at the supplied public desk URL,
  * extracts permitted publisher pages, writes original attributed coverage,
- * finds a genuine 4K image and attaches available video. A story cannot go live
- * unless it has a verified UHD image and passes every editorial gate.
+ * finds a relevant, verified high-resolution featured image (UHD preferred) and attaches available video. A story cannot go live
+ * unless it has a verified image and passes every editorial gate.
  */
 async function run() {
   const config = await getConfig();

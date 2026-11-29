@@ -409,7 +409,7 @@ async function run() {
             source: item.sourceName || sourceDomain(item.link),
             author: item.sourceAuthor || '',
             publishedAt: item.sourcePublishedAt || item.publishedAt || '',
-            wordCount: item.sourceWordCount || storedText.split(/\\s+/).length,
+            wordCount: item.sourceWordCount || storedText.split(/\s+/).length,
             images: item.imageUrl ? [{ url: item.imageUrl, caption: item.imageCaption || item.title, credit: item.imageCredit || item.sourceName }] : [],
             videos: [],
             feedTitle: item.title,
@@ -433,7 +433,7 @@ async function run() {
           .replace(/<[^>]*>/g, ' ')
           .replace(/&nbsp;/gi, ' ')
           .replace(/&amp;/gi, '&')
-          .replace(/\\s+/g, ' ')
+          .replace(/\s+/g, ' ')
           .trim()
           .slice(0, 4000);
         if (sourceDomain(item.link) && excerpt.length >= MIN_CORROBORATION_TEXT_CHARS) {
@@ -445,7 +445,7 @@ async function run() {
             source: item.sourceName || sourceDomain(item.link),
             author: '',
             publishedAt: item.publishedAt || '',
-            wordCount: excerpt.split(/\\s+/).length,
+            wordCount: excerpt.split(/\s+/).length,
             images: item.imageUrl ? [{ url: item.imageUrl, caption: item.imageCaption || item.title, credit: item.imageCredit || item.imageProvider || item.sourceName }] : [],
             videos: [],
             feedTitle: item.title,

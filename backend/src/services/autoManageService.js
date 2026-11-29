@@ -25,9 +25,12 @@ const CATEGORY_KEYWORDS = {
   health:['health','healthcare','hospital','medical','medicine','disease','doctor','patient'], wellness:['wellness','fitness','nutrition','mental health','exercise'], medicine:['medicine','medical','vaccine','treatment','clinical'], science:['science','scientific','research study','scientist','discovery'], climate:['climate','environment','climate change','global warming','carbon','conservation'],
   education:['education','school','university','college','student','teacher','exam','curriculum'], campus:['campus','university','college','student union','student life'], jobs:['jobs','job','employment','hiring','vacancy','recruitment','career'], opportunities:['scholarship','grant','fellowship','opportunity','internship','funding'], lifestyle:['lifestyle','travel','fashion','food','home','culture'], opinions:['opinion','editorial','commentary','analysis','perspective'], other:['community','local','society','people','culture'], ibindi:['community','local','society','people','culture']
 };
-const MAX_DRAFTS_PER_PASS = 2;
-const MAX_PUBLISH_PER_PASS = 1;
-const MAX_CATEGORY_ATTEMPTS_PER_PASS = 6;
+const MAX_DRAFTS_PER_PASS = 4;
+const MAX_PUBLISH_PER_PASS = 2;
+// Check a wider rotating slice of sections on every pass. The cursor advances
+// between runs so large newsrooms still get coverage without one pass making
+// an unbounded number of paid AI calls.
+const MAX_CATEGORY_ATTEMPTS_PER_PASS = 12;
 const MIN_HEADLINES = 2;
 const MIN_DISTINCT_PUBLISHERS = 2;
 const MIN_SOURCE_TEXT_CHARS = 500;
@@ -133,7 +136,8 @@ function categoryScore(category, lead) {
   const slug = canonicalCategorySlug(category);
   const text = ' ' + normalizeWords([lead?.title, lead?.description, lead?.region].join(' ')) + ' ';
   let score = 0;
-  for (const term of (CATEGORY_KEYWORDS[slug] || [])) {
+  const mapped = CATEGORY_KEYWORDS[slug] || CATEGORY_KEYWORDS[slug.replace(/-(news|updates|stories|desk)$/,'')] || [];
+  for (const term of mapped) {
     const needle = normalizeWords(term);
     if (needle && text.includes(' ' + needle + ' ')) score += needle.includes(' ') ? 3 : 2;
   }

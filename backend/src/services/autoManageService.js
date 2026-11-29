@@ -358,6 +358,7 @@ async function run() {
     categoriesMatched:0,
     categoriesAttempted:0,
     drafted:0,published:0,duplicates:0,held:0,mediaAttached:0,verified4kImages:0,videosAttached:0,
+    sourceReportsFound:0,sourceDomainsFound:0,fullTextReportsFound:0,corroboratingReportsFound:0,
     fullTextSources:0,corroboratingSources:0,geminiWritesAttempted:0,geminiWritesSucceeded:0,imageSearches:0,imagesVerified:0,
     topicSearches:0,topicSearchArticles:0,topicSearchErrors:[],
     notes:[]
@@ -479,17 +480,28 @@ async function run() {
           seenDomains.add(domain);
           extracted.push(item);
         }
-        if (extracted.length < MIN_HEADLINES || seenDomains.size < MIN_DISTINCT_PUBLISHERS) {
-          result.held += 1;
-          result.notes.push({
-            category: category.name,
-            id: String(selected._id),
-            outcome: 'held',
-            reason: 'Independent-source check failed after RSS and topic search. ' +
-              (topicSearch?.reason || 'Fewer than two distinct publisher articles exposed at least 500 characters of text.')
-          });
-          continue;
-        }
+      }
+      // Record the exact research evidence available before the writing stage.
+      // This distinguishes a failed source-discovery pass from a Gemini or
+      // image-generation failure in the Scheduler Desk.
+      result.sourceReportsFound += extracted.length;
+      result.sourceDomainsFound += domains.size;
+      result.fullTextReportsFound += extracted.filter(item => item.status === 'extracted' && String(item.text || '').trim().length >= MIN_SOURCE_TEXT_CHARS).length;
+      result.corroboratingReportsFound += extracted.filter(item => item.status === 'corroborating' && String(item.text || '').trim().length >= MIN_CORROBORATION_TEXT_CHARS).length;
+      if (extracted.length < MIN_HEADLINES || domains.size < MIN_DISTINCT_PUBLISHERS ||
+          !extracted.some(item => item.status === 'extracted' && String(item.text || '').trim().length >= MIN_SOURCE_TEXT_CHARS)) {
+        result.held += 1;
+        result.notes.push({
+          category: category.name,
+          id: String(selected._id),
+          outcome: 'held',
+          reason: 'Source discovery found ' + extracted.length + ' usable reports across ' + domains.size +
+            ' publisher domains (' + extracted.filter(item => item.status === 'extracted').length +
+            ' full-text reports, ' + extracted.filter(item => item.status === 'corroborating').length +
+            ' corroborating excerpts). Automatic writing requires one full report and a second independent publisher.' +
+            (topicSearch?.reason ? ' Topic search: ' + topicSearch.reason : '')
+        });
+        continue;
       }
       const fullSources = extracted;
       domains = new Set(fullSources.map(item => sourceDomain(item.url)));

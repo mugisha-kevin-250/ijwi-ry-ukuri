@@ -72,9 +72,16 @@ router.post('/automation/radar/run', async (req, res, next) => {
     // persistent Scheduler Desk logger as the in-process cron. This prevents
     // GitHub Actions and Render cron from publishing the same lead together.
     const result = await scheduler.runJob('radar-auto-manage', { trigger: 'github-actions' });
+    const diagnostic = {
+      ...result,
+      // Included in the Action response so the run log proves which Render
+      // build actually handled the request, rather than only showing HTTP 200.
+      backendCommit: String(process.env.RENDER_GIT_COMMIT || process.env.GIT_COMMIT || '').slice(0, 40) || null,
+      actionCommit: String(req.headers['x-radar-action-commit'] || '').slice(0, 40) || null,
+    };
     if (result.status === 'failed') return errorResponse(res, 500, result.error || 'RADAR automation failed.');
-    if (result.status === 'skipped') return successResponse(res, 200, 'RADAR automation pass was safely skipped', result);
-    return successResponse(res, 200, 'RADAR AI scheduled pass finished', result);
+    if (result.status === 'skipped') return successResponse(res, 200, 'RADAR automation pass was safely skipped', diagnostic);
+    return successResponse(res, 200, 'RADAR AI scheduled pass finished', diagnostic);
   } catch (error) { next(error); }
 });
 

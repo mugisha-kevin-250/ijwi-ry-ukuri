@@ -64,6 +64,7 @@ const EditorQueuePage = lazy(() => import('../pages/editor/EditorQueuePage'))
 const EditorReviewPage = lazy(() => import('../pages/editor/EditorReviewPage'))
 
 const AdminAiWriterPage = lazy(() => import('../pages/admin/AdminAiWriterPage'))
+const AdminAiActivityPage = lazy(() => import('../pages/admin/AdminAiActivityPage'))
 const AdminArticlesPage = lazy(() => import('../pages/admin/AdminArticlesPage'))
 const AdminGlobalNewsPage = lazy(() => import('../pages/admin/AdminGlobalNewsPage'))
 const AdminAdsPage = lazy(() => import('../pages/admin/AdminAdsPage'))
@@ -168,6 +169,7 @@ const PAGE_LOADERS: { path: string; load: () => Promise<unknown> }[] = [
   { path: '/mugishaimekevin/messages', load: () => import('../pages/admin/AdminMessagesPage') },
   { path: '/mugishaimekevin/mail', load: () => import('../pages/admin/AdminMailPage') },
   { path: '/mugishaimekevin/scheduler', load: () => import('../pages/admin/AdminSchedulerPage') },
+  { path: '/mugishaimekevin/ai-activities', load: () => import('../pages/admin/AdminAiActivityPage') },
   { path: '/mugishaimekevin/system-health', load: () => import('../pages/admin/AdminSystemHealthPage') },
   { path: '/mugishaimekevin/global-news', load: () => import('../pages/admin/AdminGlobalNewsPage') },
   { path: '/mugishaimekevin/categories', load: () => import('../pages/admin/AdminCategoriesPage') },
@@ -496,6 +498,7 @@ export const router = createBrowserRouter([
           { path: 'users/:id', element: <RequireDesk staffDoor permissions={['manageUsers']}><AdminUserDetailPage /></RequireDesk> },
           { path: 'articles', element: <RequireDesk staffDoor permissions={['viewNewsroomDesk']}><AdminArticlesPage /></RequireDesk> },
           { path: 'ai-writer', element: <RequireDesk staffDoor permissions={['runAiWriter']}><AdminAiWriterPage /></RequireDesk> },
+          { path: 'ai-activities', element: <RequireDesk staffDoor permissions={['runAiWriter']}><AdminAiActivityPage /></RequireDesk> },
           { path: 'payouts', element: <RequireDesk staffDoor permissions={['managePayouts']}><AdminPayoutsPage /></RequireDesk> },
           { path: 'messages', element: <RequireDesk staffDoor permissions={['moderateMessages']}><AdminMessagesPage /></RequireDesk> },
           { path: 'audit-log', element: <RequireDesk staffDoor permissions={['viewNewsroomDesk']}><AdminAuditLogPage /></RequireDesk> },

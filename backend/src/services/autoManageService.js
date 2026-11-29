@@ -34,6 +34,7 @@ const MAX_CATEGORY_ATTEMPTS_PER_PASS = 12;
 const MIN_HEADLINES = 2;
 const MIN_DISTINCT_PUBLISHERS = 2;
 const MIN_SOURCE_TEXT_CHARS = 500;
+const MIN_CORROBORATION_TEXT_CHARS = 160;
 const MIN_BODY_CHARS = 1200;
 const MIN_PARAGRAPHS = 5;
 const UHD_WIDTH = 3840;
@@ -120,11 +121,23 @@ function qualityGate(story, evidence) {
   if (/\b(election|electoral|vote|voting|candidate|president|minister|court|lawsuit|arrest|accused|allegation|murder|killed|death|outbreak|epidemic|pandemic|disease|medicine|medical|healthcare|hospital|vaccine|clinical|war|conflict|attack|terror|rape|child abuse)\b/i.test(riskText)) {
     return 'Held: high-impact political, legal, health, violence or allegation-related reporting requires human editorial review.';
   }
-  const sources = (evidence?.headlines || []).filter((item) => sourceDomain(item.url) && item.status === 'extracted' && String(item.text || '').trim().length >= MIN_SOURCE_TEXT_CHARS);
+  // Require at least one complete publisher report, plus independent
+  // corroboration from a second publisher. A short publisher excerpt is not
+  // treated as a full article, but it can confirm the topic when the site
+  // blocks automated full-text extraction.
+  const sources = (evidence?.headlines || []).filter((item) =>
+    sourceDomain(item.url) &&
+    ['extracted', 'corroborating'].includes(item.status) &&
+    String(item.text || '').trim().length >= MIN_CORROBORATION_TEXT_CHARS
+  );
+  const fullReports = sources.filter((item) =>
+    item.status === 'extracted' && String(item.text || '').trim().length >= MIN_SOURCE_TEXT_CHARS
+  );
   const domains = new Set(sources.map((item) => sourceDomain(item.url)));
   const paragraphs = Array.isArray(story?.paragraphs) ? story.paragraphs.filter((part) => String(part || '').trim().length >= 45) : String(story?.content || '').split(/\n\s*\n/).filter((part) => part.trim().length >= 45);
   const body = String(story?.content || paragraphs.join('\n\n')).trim();
-  if (sources.length < MIN_HEADLINES || domains.size < MIN_DISTINCT_PUBLISHERS) return 'Held: fewer than two distinct HTTPS publishers with full extracted article text were available.';
+  if (!fullReports.length) return 'Held: no complete publisher article of at least 500 characters could be extracted.';
+  if (domains.size < MIN_DISTINCT_PUBLISHERS) return 'Held: a second independent publisher did not provide enough corroborating article text.';
   if (!String(story?.title || '').trim() || String(story.title).trim().length < 18) return 'Held: headline did not pass the minimum quality check.';
   if (!String(story?.summary || '').trim() || String(story.summary).trim().length < 60) return 'Held: summary was too short or missing.';
   if (body.length < MIN_BODY_CHARS || paragraphs.length < MIN_PARAGRAPHS) return 'Held: article was too short for automatic publication.';
@@ -345,6 +358,7 @@ async function run() {
     categoriesMatched:0,
     categoriesAttempted:0,
     drafted:0,published:0,duplicates:0,held:0,mediaAttached:0,verified4kImages:0,videosAttached:0,
+    fullTextSources:0,corroboratingSources:0,geminiWritesAttempted:0,geminiWritesSucceeded:0,imageSearches:0,imagesVerified:0,
     topicSearches:0,topicSearchArticles:0,topicSearchErrors:[],
     notes:[]
   };
@@ -403,14 +417,43 @@ async function run() {
           };
         }
         const page = await publisherArticleService.fetchPublisherArticle(item.link);
-        if (page.status !== 'extracted' || String(page.text || '').trim().length < MIN_SOURCE_TEXT_CHARS) return null;
-        return {
-          ...page,
-          source: item.sourceName || sourceDomain(page.url || item.link),
-          feedTitle: item.title,
-          feedLeadId: String(item._id),
-          images: [...(page.images || []), ...(item.imageUrl ? [{ url: item.imageUrl, caption: item.imageCaption || item.title, credit: item.imageCredit || item.imageProvider || item.sourceName }] : [])]
-        };
+        if (page.status === 'extracted' && String(page.text || '').trim().length >= MIN_SOURCE_TEXT_CHARS) {
+          return {
+            ...page,
+            source: item.sourceName || sourceDomain(page.url || item.link),
+            feedTitle: item.title,
+            feedLeadId: String(item._id),
+            images: [...(page.images || []), ...(item.imageUrl ? [{ url: item.imageUrl, caption: item.imageCaption || item.title, credit: item.imageCredit || item.imageProvider || item.sourceName }] : [])]
+          };
+        }
+        // Publisher sites often block server-side extraction while their RSS or
+        // World News API record still contains a meaningful editorial excerpt.
+        // Keep that explicitly labelled as corroboration, never as a full report.
+        const excerpt = String(item.description || '')
+          .replace(/<[^>]*>/g, ' ')
+          .replace(/&nbsp;/gi, ' ')
+          .replace(/&amp;/gi, '&')
+          .replace(/\\s+/g, ' ')
+          .trim()
+          .slice(0, 4000);
+        if (sourceDomain(item.link) && excerpt.length >= MIN_CORROBORATION_TEXT_CHARS) {
+          return {
+            status: 'corroborating',
+            text: excerpt,
+            title: item.title,
+            url: item.link,
+            source: item.sourceName || sourceDomain(item.link),
+            author: '',
+            publishedAt: item.publishedAt || '',
+            wordCount: excerpt.split(/\\s+/).length,
+            images: item.imageUrl ? [{ url: item.imageUrl, caption: item.imageCaption || item.title, credit: item.imageCredit || item.imageProvider || item.sourceName }] : [],
+            videos: [],
+            feedTitle: item.title,
+            feedLeadId: String(item._id),
+            extractionNote: 'Publisher full text was unavailable; RSS/API excerpt retained only for corroboration.',
+          };
+        }
+        return null;
       };
       let extracted = (await Promise.all(candidates.map(extractLead))).filter(Boolean);
       let domains = new Set(extracted.map(item => sourceDomain(item.url)));
@@ -462,13 +505,17 @@ async function run() {
       }
 
       const evidence = { topic:selected.title, region:selected.region||'WORLD', headlines:fullSources };
+      result.fullTextSources += fullSources.filter(item => item.status === 'extracted').length;
+      result.corroboratingSources += fullSources.filter(item => item.status === 'corroborating').length;
+      result.geminiWritesAttempted += 1;
       const story = await geminiService.writeStory({
         topic:selected.title,
         audience:/^(RW|RWA|RWANDA)$/i.test(selected.region||'')?'rwanda':'world',
         region:selected.region||'WORLD',
         evidence:fullSources.slice(0,8),
-        angle:'Write an original, accurate RADAR ' + category.name + ' news report and file it specifically under ' + category.name + '. Use only facts supported by extracted publisher articles. Cross-check reporting, attribute disputed claims, identify uncertainty, and never invent quotes, numbers, dates, people, scores or events. Paraphrase reporting; do not copy publisher paragraphs. Produce a strong headline, useful summary and at least five substantive paragraphs. If the evidence does not genuinely fit ' + category.name + ', do not force the category.'
+        angle:'Write an original, accurate RADAR ' + category.name + ' news report and file it specifically under ' + category.name + '. Base the report on at least one complete extracted publisher article and use a second independent publisher excerpt only for corroboration. Clearly attribute each source, do not treat a short excerpt as a full report, and do not add facts that the evidence does not support. Cross-check reporting, identify uncertainty, and never invent quotes, numbers, dates, people, scores or events. Paraphrase reporting; do not copy publisher paragraphs. Produce a strong headline, useful summary and at least five substantive paragraphs. If the evidence does not genuinely fit ' + category.name + ', do not force the category.'
       });
+      result.geminiWritesSucceeded += 1;
       const title = String(story?.title||'').trim().slice(0,200);
       const failedGate = qualityGate(story,evidence);
       if (!title || !story?.content || !story?.summary) {
@@ -477,12 +524,14 @@ async function run() {
         continue;
       }
 
+      result.imageSearches += 1;
       const photo = await verifiedFeaturedImage(title,fullSources,selected.region||'WORLD');
       if (!photo || !isPublishableImage(photo)) {
         result.held += 1;
         result.notes.push({category:category.name,id:String(selected._id),outcome:'retry',reason:'No relevant, verified image at the required resolution was available. The lead remains eligible for a later retry.'});
         continue;
       }
+      result.imagesVerified += 1;
       if (is4k(photo)) result.verified4kImages += 1;
       const media = [];
       if (photo) media.push({kind:'image',url:photo.url,source:'',embedUrl:photo.url,caption:String(photo.caption||title).slice(0,240),credit:String(photo.credit||photo.source).slice(0,160)});

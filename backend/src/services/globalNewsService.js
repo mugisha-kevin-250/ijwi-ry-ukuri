@@ -163,6 +163,13 @@ async function saveItems(items) {
     try {
       const refreshFields = {};
       if (item.description) refreshFields.description = item.description;
+      if (item.sourceContent && String(item.sourceContent).trim().length >= 500) {
+        refreshFields.sourceContent = String(item.sourceContent).slice(0, 30000);
+        refreshFields.extractionStatus = 'extracted';
+        refreshFields.sourceWordCount = Number(item.sourceWordCount) || String(item.sourceContent).trim().split(/\\s+/).length;
+        if (item.sourceAuthor) refreshFields.sourceAuthor = item.sourceAuthor;
+        if (item.sourcePublishedAt) refreshFields.sourcePublishedAt = item.sourcePublishedAt;
+      }
       if (item.imageUrl) refreshFields.imageUrl = item.imageUrl;
       if (item.imageCredit) refreshFields.imageCredit = item.imageCredit;
       if (item.imageSourceUrl) refreshFields.imageSourceUrl = item.imageSourceUrl;

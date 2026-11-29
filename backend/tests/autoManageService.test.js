@@ -21,15 +21,32 @@ test('RADAR quality gate accepts a sufficiently sourced complete low-risk articl
   assert.equal(qualityGate(story, evidence), '');
 });
 
-test('RADAR quality gate holds articles with only one publisher domain', () => {
+test('RADAR quality gate holds articles without independent publisher corroboration', () => {
   const onePublisher = { ...evidence, headlines: evidence.headlines.map((item) => ({ ...item, url: 'https://one.example/' + item.title })) };
-  assert.match(qualityGate(story, onePublisher), /two distinct HTTPS publishers/);
+  assert.match(qualityGate(story, onePublisher), /second independent publisher/);
 });
 
 
-test('RADAR quality gate refuses headline-only evidence for automatic publication', () => {
+test('RADAR quality gate refuses headline-only evidence without one full publisher report', () => {
   const headlinesOnly = { ...evidence, headlines: evidence.headlines.map(({ title, url, source }) => ({ title, url, source })) };
-  assert.match(qualityGate(story, headlinesOnly), /two distinct HTTPS publishers/);
+  assert.match(qualityGate(story, headlinesOnly), /complete publisher article/);
+});
+
+test('RADAR accepts one complete publisher report plus independent publisher corroboration', () => {
+  const mixedEvidence = {
+    ...evidence,
+    headlines: [
+      evidence.headlines[0],
+      {
+        title: 'Independent corroborating report',
+        url: 'https://three.example/news',
+        source: 'Publisher Three',
+        status: 'corroborating',
+        text: 'The independent publisher reports the same transport service announcement and confirms the launch timing and affected routes. '.repeat(2),
+      },
+    ],
+  };
+  assert.equal(qualityGate(story, mixedEvidence), '');
 });
 
 test('RADAR quality gate holds high-impact topics for human editorial review', () => {

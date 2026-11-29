@@ -303,6 +303,7 @@ async function run() {
     categoriesMatched:0,
     categoriesAttempted:0,
     drafted:0,published:0,duplicates:0,held:0,mediaAttached:0,verified4kImages:0,videosAttached:0,
+    topicSearches:0,topicSearchArticles:0,topicSearchErrors:[],
     notes:[]
   };
   const used = new Set();
@@ -379,6 +380,9 @@ async function run() {
         topicSearch = await globalNewsService.searchTopic(selected.title, { number: 10 }).catch(error => ({
           ok: false, items: [], reason: String(error?.message || error).slice(0, 160)
         }));
+        result.topicSearches += 1;
+        result.topicSearchArticles += Number(topicSearch.fetched || (topicSearch.items || []).length || 0);
+        if (!topicSearch.ok && !topicSearch.skipped) result.topicSearchErrors.push(String(topicSearch.reason || 'Topic search failed').slice(0, 180));
         const extra = (await Promise.all((topicSearch.items || [])
           .filter(item => item.link && sourceDomain(item.link) !== sourceDomain(selected.link))
           .map(extractLead))).filter(Boolean);
@@ -514,7 +518,8 @@ async function run() {
       source:result.source,trendResearch:result.trendResearch,globalNews:result.globalNews,
       researched:result.researched,categoriesChecked:result.categoriesChecked,categoriesAttempted:result.categoriesAttempted,categoriesAlreadyCovered:result.categoriesAlreadyCovered,categoriesMatched:result.categoriesMatched,
       drafted:result.drafted,published:result.published,duplicates:result.duplicates,held:result.held,
-      mediaAttached:result.mediaAttached,verified4kImages:result.verified4kImages,videosAttached:result.videosAttached,notes:result.notes.slice(0,30)
+      mediaAttached:result.mediaAttached,verified4kImages:result.verified4kImages,videosAttached:result.videosAttached,
+      topicSearches:result.topicSearches,topicSearchArticles:result.topicSearchArticles,topicSearchErrors:result.topicSearchErrors.slice(0,10),notes:result.notes.slice(0,30)
     }
   };
   await PlatformSetting.findOneAndUpdate({key:SETTING_KEY},{$set:{value:next,updatedAt:new Date()}},{upsert:true,new:true});

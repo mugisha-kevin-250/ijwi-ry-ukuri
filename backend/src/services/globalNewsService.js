@@ -115,6 +115,14 @@ function worldApiItem(article) {
   return {
     title: article.title.trim().slice(0, 300),
     description: String(article.summary || article.description || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 4000),
+    // World News API supplies the publisher article text. Retain it separately
+    // from the short feed description so Auto Manage can research a story even
+    // when a publisher blocks crawler-style HTML extraction.
+    sourceContent: String(article.text || article.content || article.full_text || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 30000),
+    sourceWordCount: String(article.text || article.content || article.full_text || '').trim().split(/\s+/).filter(Boolean).length,
+    extractionStatus: String(article.text || article.content || article.full_text || '').trim().length >= 500 ? 'extracted' : 'pending',
+    sourceAuthor: String((Array.isArray(article.authors) ? article.authors.join(', ') : article.author) || '').slice(0, 200),
+    sourcePublishedAt: String(article.publish_date || ''),
     imageUrl: safeLink(String(article.image || article.image_url || ''), link),
     link,
     sourceName,
@@ -266,6 +274,79 @@ async function readWorldNewsApi() {
   } finally { clearTimeout(timer); }
 }
 
+/**
+ * Search World News API for additional independent coverage of a specific
+ * topic. This is the recovery path when configured RSS feeds only expose one
+ * publisher or the publisher blocks safe HTML extraction. Results are saved
+ * into the same Global News collection and retain publisher URLs and full text.
+ * A per-topic six-hour lease prevents Auto Manage from spending API quota on
+ * the same subject every fifteen-minute scheduler pass.
+ */
+async function searchTopic(topic, { number = 8 } = {}) {
+  const query = String(topic || '').trim().slice(0, 100);
+  if (query.length < 3) return { ok: false, items: [], reason: 'Topic query is too short.' };
+  if (!env.WORLD_NEWS_API_KEY) return { ok: false, items: [], reason: 'WORLD_NEWS_API_KEY is not configured.' };
+
+  const key = 'auto-topic-' + crypto.createHash('sha256').update(query.toLowerCase()).digest('hex').slice(0, 32);
+  const now = new Date();
+  const state = await GlobalNewsSyncState.findById(key).lean();
+  if (state?.nextAllowedAt && new Date(state.nextAllowedAt) > now) {
+    return { ok: false, skipped: true, items: [], reason: 'This topic was searched recently; its six-hour quota cooldown is active.' };
+  }
+
+  const nextAllowedAt = new Date(now.getTime() + 6 * 60 * 60 * 1000);
+  await GlobalNewsSyncState.findByIdAndUpdate(key, {
+    $set: { lastAttemptAt: now, nextAllowedAt, lastError: '' },
+    $setOnInsert: { _id: key },
+  }, { upsert: true, new: true });
+
+  const params = new URLSearchParams({
+    text: query,
+    language: env.WORLD_NEWS_API_LANGUAGE || 'en',
+    'earliest-publish-date': new Date(now.getTime() - 7 * 86400000).toISOString().slice(0, 10),
+    'text-match-indexes': 'title,content',
+    sort: 'publish-time',
+    'sort-direction': 'DESC',
+    number: String(Math.max(1, Math.min(12, Number(number) || 8))),
+  });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), env.WORLD_NEWS_API_TIMEOUT_MS);
+  try {
+    const response = await fetch(API_URL + '?' + params.toString(), {
+      headers: { 'x-api-key': env.WORLD_NEWS_API_KEY, accept: 'application/json', 'user-agent': 'RADAR-Newsroom/1.0' },
+      signal: controller.signal,
+    });
+    const quota = {
+      quotaRequest: response.headers.get('x-api-quota-request') || '',
+      quotaUsed: response.headers.get('x-api-quota-used') || '',
+      quotaLeft: response.headers.get('x-api-quota-left') || '',
+    };
+    if (!response.ok) {
+      const reason = response.status === 402 ? 'DAILY_QUOTA_EXHAUSTED'
+        : response.status === 401 ? 'API_KEY_UNAUTHORIZED'
+          : response.status === 429 ? 'API_RATE_LIMITED' : 'HTTP_' + response.status;
+      const retryAt = response.status === 402
+        ? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1))
+        : new Date(Date.now() + (response.status === 429 ? 60 : 30) * 60000);
+      await GlobalNewsSyncState.findByIdAndUpdate(key, { $set: { ...quota, lastError: reason, nextAllowedAt: retryAt } });
+      return { ok: false, items: [], reason, quotaLeft: quota.quotaLeft || null };
+    }
+    const payload = await response.json();
+    const items = (Array.isArray(payload.news) ? payload.news : []).map(worldApiItem).filter(Boolean);
+    await saveItems(items);
+    await GlobalNewsSyncState.findByIdAndUpdate(key, {
+      $set: { ...quota, lastSuccessAt: new Date(), lastError: '', nextAllowedAt },
+    });
+    return { ok: true, items, fetched: items.length, quotaLeft: quota.quotaLeft || null };
+  } catch (error) {
+    const reason = error.name === 'AbortError' ? 'TIMEOUT' : String(error.message || 'API_ERROR').slice(0, 120);
+    await GlobalNewsSyncState.findByIdAndUpdate(key, { $set: { lastError: reason, nextAllowedAt: new Date(Date.now() + 30 * 60000) } });
+    return { ok: false, items: [], reason };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function refresh() {
   const feeds = configuredFeeds();
   const results = [];
@@ -367,4 +448,4 @@ async function status() {
     lastFetchedAt: newest?.fetchedAt || null,
   };
 }
-module.exports = { configuredFeeds, parseFeed, refresh, list, status, worldApiItem };
+module.exports = { configuredFeeds, parseFeed, refresh, list, status, worldApiItem, searchTopic };

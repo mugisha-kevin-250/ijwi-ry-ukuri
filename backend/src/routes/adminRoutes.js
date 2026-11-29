@@ -535,11 +535,23 @@ router.put('/ai/auto-manage', requirePermission([PERMISSIONS.runAiWriter]), asyn
   try {
     const enabled = req.body?.enabled === true || req.body?.enabled === 'true';
     const config = await autoManageService.setEnabled(enabled, req.user._id);
+    // Do not make the owner wait fifteen minutes for the first pass after
+    // switching the desk on. Start it in the background through the same
+    // distributed scheduler lock used by cron and GitHub Actions, so two
+    // triggers cannot publish the same lead together.
+    if (enabled) {
+      setImmediate(() => {
+        scheduler.runJob('radar-auto-manage', { trigger: 'admin-toggle' })
+          .then((result) => console.log('[radar-auto] immediate toggle run:', JSON.stringify(result)))
+          .catch((error) => console.error('[radar-auto] immediate toggle run failed:', error?.message || error));
+      });
+    }
     return successResponse(res, 200, enabled
-      ? 'RADAR AI Auto Manage enabled. Research, safeguarded automatic publishing, media attachment when credited, and run logging will run every 15 minutes.'
+      ? 'RADAR AI Auto Manage enabled. Its first research and safeguarded publishing pass has been started; later passes continue every 15 minutes.'
       : 'RADAR AI Auto Manage disabled.', {
       ...config,
       configured: geminiService.isConfigured(),
+      runQueued: enabled,
       intervalMinutes: 15,
       mode: 'autonomous-publish-with-safeguards',
     });

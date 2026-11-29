@@ -379,23 +379,9 @@ async function run() {
         topicSearch = await globalNewsService.searchTopic(selected.title, { number: 10 }).catch(error => ({
           ok: false, items: [], reason: String(error?.message || error).slice(0, 160)
         }));
-        const extra = (topicSearch.items || [])
+        const extra = (await Promise.all((topicSearch.items || [])
           .filter(item => item.link && sourceDomain(item.link) !== sourceDomain(selected.link))
-          .map(item => ({
-            status: String(item.sourceContent || '').trim().length >= MIN_SOURCE_TEXT_CHARS ? 'extracted' : 'pending',
-            text: item.sourceContent || '',
-            title: item.title,
-            url: item.link,
-            source: item.sourceName || sourceDomain(item.link),
-            author: item.sourceAuthor || '',
-            publishedAt: item.sourcePublishedAt || item.publishedAt || '',
-            wordCount: item.sourceWordCount || 0,
-            images: item.imageUrl ? [{ url: item.imageUrl, caption: item.imageCaption || item.title, credit: item.imageCredit || item.sourceName }] : [],
-            videos: [],
-            feedTitle: item.title,
-            feedLeadId: String(item._id || ''),
-          }))
-          .filter(item => item.status === 'extracted');
+          .map(extractLead))).filter(Boolean);
         const seenDomains = new Set(extracted.map(item => sourceDomain(item.url)));
         for (const item of extra) {
           const domain = sourceDomain(item.url);

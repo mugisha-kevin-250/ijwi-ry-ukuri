@@ -290,8 +290,14 @@ async function readWorldNewsApi() {
  * the same subject every fifteen-minute scheduler pass.
  */
 async function searchTopic(topic, { number = 8 } = {}) {
-  const query = String(topic || '').trim().slice(0, 100);
-  if (query.length < 3) return { ok: false, items: [], reason: 'Topic query is too short.' };
+  const rawTopic = String(topic || '').trim().slice(0, 300);
+  const stopWords = new Set(['about','after','amid','among','around','before','being','could','from','have','into','more','over','says','that','their','there','these','they','this','today','with','will','what','when','where','which','while','report','reports','update','updates','news','latest']);
+  // World News API treats spaces as AND. A full headline can therefore be
+  // impossibly restrictive; use up to three distinctive terms and let the
+  // publisher-title relevance check below reject unrelated results.
+  const terms = [...new Set((rawTopic.toLowerCase().match(/[a-z0-9]{3,}/g) || []).filter(word => !stopWords.has(word)))].slice(0, 3);
+  const query = terms.join(' ').slice(0, 100);
+  if (query.length < 3) return { ok: false, items: [], reason: 'Topic query is too short after removing common words.' };
   if (!env.WORLD_NEWS_API_KEY) return { ok: false, items: [], reason: 'WORLD_NEWS_API_KEY is not configured.' };
 
   const key = 'auto-topic-' + crypto.createHash('sha256').update(query.toLowerCase()).digest('hex').slice(0, 32);
@@ -344,7 +350,7 @@ async function searchTopic(topic, { number = 8 } = {}) {
     await GlobalNewsSyncState.findByIdAndUpdate(key, {
       $set: { ...quota, lastSuccessAt: new Date(), lastError: '', nextAllowedAt },
     });
-    return { ok: true, items, fetched: items.length, quotaLeft: quota.quotaLeft || null };
+    return { ok: true, query, items, fetched: items.length, quotaLeft: quota.quotaLeft || null };
   } catch (error) {
     const reason = error.name === 'AbortError' ? 'TIMEOUT' : String(error.message || 'API_ERROR').slice(0, 120);
     await GlobalNewsSyncState.findByIdAndUpdate(key, { $set: { lastError: reason, nextAllowedAt: new Date(Date.now() + 30 * 60000) } });

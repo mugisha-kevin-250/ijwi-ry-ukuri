@@ -53,6 +53,7 @@ async function getConfig() {
     ownerId: value.ownerId ? String(value.ownerId) : '',
     lastRunAt: value.lastRunAt || null,
     lastResult: value.lastResult || null,
+    activityHistory: Array.isArray(value.activityHistory) ? value.activityHistory.slice(0, 30) : [],
     lastCategoryCursor: Number(value.lastCategoryCursor) || 0,
     sourceDeskUrl: SOURCE_DESK_URL,
     imagePolicy: 'Verified original image; 900px shortest edge preferred (Pixabay fallback minimum 720px); UHD preferred',
@@ -627,6 +628,16 @@ async function run() {
       topicSearches:result.topicSearches,topicSearchArticles:result.topicSearchArticles,topicSearchErrors:result.topicSearchErrors.slice(0,10),notes:result.notes.slice(0,30)
     }
   };
+  next.activityHistory = [{
+    runAt: next.lastRunAt,
+    drafted: result.drafted,
+    published: result.published,
+    held: result.held,
+    categoriesAttempted: result.categoriesAttempted,
+    topicSearches: result.topicSearches,
+    topicSearchArticles: result.topicSearchArticles,
+    notes: result.notes.slice(0, 30),
+  }, ...(config.activityHistory || [])].slice(0, 30);
   await PlatformSetting.findOneAndUpdate({key:SETTING_KEY},{$set:{value:next,updatedAt:new Date()}},{upsert:true,new:true});
   return result;
 }

@@ -302,6 +302,26 @@ async function searchTopic(topic, { number = 8 } = {}) {
 
   const key = 'auto-topic-' + crypto.createHash('sha256').update(query.toLowerCase()).digest('hex').slice(0, 32);
   const now = new Date();
+  // World News API's free allowance is shared with the hourly Global News
+  // refresh. Reserve at most 12 additional topic searches per UTC day so
+  // autonomous category research cannot burn the entire newsroom quota.
+  const dailyKey = 'radar-auto-topic-search-daily';
+  const dayKey = now.toISOString().slice(0, 10);
+  const dailyState = await GlobalNewsSyncState.findById(dailyKey).lean();
+  if (dailyState?.dayKey !== dayKey) {
+    await GlobalNewsSyncState.findByIdAndUpdate(dailyKey, {
+      $set: { dayKey, searchesToday: 0 },
+      $setOnInsert: { _id: dailyKey },
+    }, { upsert: true, new: true });
+  }
+  const reservation = await GlobalNewsSyncState.findOneAndUpdate(
+    { _id: dailyKey, dayKey, searchesToday: { $lt: 12 } },
+    { $inc: { searchesToday: 1 } },
+    { new: true }
+  ).lean();
+  if (!reservation) {
+    return { ok: false, skipped: true, items: [], reason: 'Daily Auto Manage topic-search budget reached (12 searches). The normal feed refresh remains active.' };
+  }
   const state = await GlobalNewsSyncState.findById(key).lean();
   if (state?.nextAllowedAt && new Date(state.nextAllowedAt) > now) {
     return { ok: false, skipped: true, items: [], reason: 'This topic was searched recently; its six-hour quota cooldown is active.' };

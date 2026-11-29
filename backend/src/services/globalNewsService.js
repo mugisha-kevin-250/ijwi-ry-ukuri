@@ -307,7 +307,7 @@ async function searchTopic(topic, { number = 8 } = {}) {
     return { ok: false, skipped: true, items: [], reason: 'This topic was searched recently; its six-hour quota cooldown is active.' };
   }
   // World News API's free allowance is shared with the hourly Global News
-  // refresh. Reserve at most 12 additional topic searches per UTC day so
+  // refresh. Reserve at most 18 additional topic searches per UTC day so
   // autonomous category research cannot burn the entire newsroom quota.
   const dailyKey = 'radar-auto-topic-search-daily';
   const dayKey = now.toISOString().slice(0, 10);
@@ -319,12 +319,12 @@ async function searchTopic(topic, { number = 8 } = {}) {
     }, { upsert: true, new: true });
   }
   const reservation = await GlobalNewsSyncState.findOneAndUpdate(
-    { _id: dailyKey, dayKey, searchesToday: { $lt: 12 } },
+    { _id: dailyKey, dayKey, searchesToday: { $lt: 18 } },
     { $inc: { searchesToday: 1 } },
     { new: true }
   ).lean();
   if (!reservation) {
-    return { ok: false, skipped: true, items: [], reason: 'Daily Auto Manage topic-search budget reached (12 searches). The normal feed refresh remains active.' };
+    return { ok: false, skipped: true, items: [], reason: 'Daily Auto Manage topic-search budget reached (18 searches). The normal feed refresh remains active.' };
   }
 
   const nextAllowedAt = new Date(now.getTime() + 6 * 60 * 60 * 1000);

@@ -28,5 +28,5 @@ jobs:
             --retry 2 --retry-delay 10 --max-time 180 \
             -X POST "$url" \
             -H "Authorization: Bearer $RADAR_AUTOMATION_TOKEN" \
-            -H "Accept: application/json" \\
+            -H "Accept: application/json" \
             -H "X-RADAR-ACTION-COMMIT: $GITHUB_SHA"

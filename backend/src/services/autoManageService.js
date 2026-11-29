@@ -337,24 +337,86 @@ async function run() {
 
     try {
       const related = await relatedGlobalLeads(selected, since);
-      const extracted = await Promise.all([selected,...related].slice(0,8).map(async item => {
+      const candidates = [selected, ...related].slice(0, 8);
+      const extractLead = async (item) => {
+        // Prefer full publisher text already returned by World News API. This
+        // avoids rejecting accurate, attributable reporting merely because a
+        // publisher blocks a second HTML request from the newsroom server.
+        const storedText = String(item.sourceContent || '').trim();
+        if (storedText.length >= MIN_SOURCE_TEXT_CHARS) {
+          return {
+            status: 'extracted',
+            text: storedText,
+            title: item.title,
+            url: item.link,
+            source: item.sourceName || sourceDomain(item.link),
+            author: item.sourceAuthor || '',
+            publishedAt: item.sourcePublishedAt || item.publishedAt || '',
+            wordCount: item.sourceWordCount || storedText.split(/\\s+/).length,
+            images: item.imageUrl ? [{ url: item.imageUrl, caption: item.imageCaption || item.title, credit: item.imageCredit || item.sourceName }] : [],
+            videos: [],
+            feedTitle: item.title,
+            feedLeadId: String(item._id),
+          };
+        }
         const page = await publisherArticleService.fetchPublisherArticle(item.link);
-        if (page.status !== 'extracted' || String(page.text||'').trim().length < MIN_SOURCE_TEXT_CHARS) return null;
+        if (page.status !== 'extracted' || String(page.text || '').trim().length < MIN_SOURCE_TEXT_CHARS) return null;
         return {
           ...page,
-          source:item.sourceName || sourceDomain(page.url||item.link),
-          feedTitle:item.title,
-          feedLeadId:String(item._id),
-          images:[...(page.images||[]),...(item.imageUrl?[{url:item.imageUrl,caption:item.imageCaption||item.title,credit:item.imageCredit||item.imageProvider||item.sourceName}]:[])]
+          source: item.sourceName || sourceDomain(page.url || item.link),
+          feedTitle: item.title,
+          feedLeadId: String(item._id),
+          images: [...(page.images || []), ...(item.imageUrl ? [{ url: item.imageUrl, caption: item.imageCaption || item.title, credit: item.imageCredit || item.imageProvider || item.sourceName }] : [])]
         };
-      }));
-      const fullSources = extracted.filter(Boolean);
-      const domains = new Set(fullSources.map(item => sourceDomain(item.url)));
-      if (fullSources.length < MIN_HEADLINES || domains.size < MIN_DISTINCT_PUBLISHERS) {
-        result.held += 1;
-        result.notes.push({ category:category.name, id:String(selected._id), outcome:'held', reason:'Fewer than two related full publisher articles from distinct domains could be safely extracted.' });
-        continue;
+      };
+      let extracted = (await Promise.all(candidates.map(extractLead))).filter(Boolean);
+      let domains = new Set(extracted.map(item => sourceDomain(item.url)));
+      let topicSearch = null;
+      if (extracted.length < MIN_HEADLINES || domains.size < MIN_DISTINCT_PUBLISHERS) {
+        // Search the licensed World News API for additional independent
+        // publishers instead of stopping after the RSS feed's single source.
+        // The API applies a six-hour per-topic cooldown and records quota errors.
+        topicSearch = await globalNewsService.searchTopic(selected.title, { number: 10 }).catch(error => ({
+          ok: false, items: [], reason: String(error?.message || error).slice(0, 160)
+        }));
+        const extra = (topicSearch.items || [])
+          .filter(item => item.link && sourceDomain(item.link) !== sourceDomain(selected.link))
+          .map(item => ({
+            status: String(item.sourceContent || '').trim().length >= MIN_SOURCE_TEXT_CHARS ? 'extracted' : 'pending',
+            text: item.sourceContent || '',
+            title: item.title,
+            url: item.link,
+            source: item.sourceName || sourceDomain(item.link),
+            author: item.sourceAuthor || '',
+            publishedAt: item.sourcePublishedAt || item.publishedAt || '',
+            wordCount: item.sourceWordCount || 0,
+            images: item.imageUrl ? [{ url: item.imageUrl, caption: item.imageCaption || item.title, credit: item.imageCredit || item.sourceName }] : [],
+            videos: [],
+            feedTitle: item.title,
+            feedLeadId: String(item._id || ''),
+          }))
+          .filter(item => item.status === 'extracted');
+        const seenDomains = new Set(extracted.map(item => sourceDomain(item.url)));
+        for (const item of extra) {
+          const domain = sourceDomain(item.url);
+          if (!domain || seenDomains.has(domain)) continue;
+          seenDomains.add(domain);
+          extracted.push(item);
+        }
+        if (extracted.length < MIN_HEADLINES || seenDomains.size < MIN_DISTINCT_PUBLISHERS) {
+          result.held += 1;
+          result.notes.push({
+            category: category.name,
+            id: String(selected._id),
+            outcome: 'held',
+            reason: 'Independent-source check failed after RSS and topic search. ' +
+              (topicSearch?.reason || 'Fewer than two distinct publisher articles exposed at least 500 characters of text.')
+          });
+          continue;
+        }
       }
+      const fullSources = extracted;
+      const domains = new Set(fullSources.map(item => sourceDomain(item.url)));
       const urls = [...new Set(fullSources.map(item=>item.url))];
       const duplicate = await Article.findOne({
         $or:[{globalNewsLead:selected._id},{'sources.url':{$in:urls}}],

@@ -11,7 +11,7 @@ test('RADAR only accepts real UHD 4K image dimensions', () => {
   assert.equal(autoManage.is4k(null), false);
 });
 
-test('automatic article quality gate requires two full sources from different publishers', () => {
+test('automatic article quality gate accepts two full sources from different publishers', () => {
   const paragraph = 'Reporters confirmed the development through public statements and independently gathered details from the event. '.repeat(3);
   const story = {
     title: 'Regional transport authorities announce new cross-border service',
@@ -26,7 +26,7 @@ test('automatic article quality gate requires two full sources from different pu
     ],
   };
   assert.equal(autoManage.qualityGate(story, sources), '');
-  assert.match(autoManage.qualityGate(story, { ...sources, headlines: sources.headlines.slice(0, 1) }), /two distinct HTTPS publishers/);
+  assert.match(autoManage.qualityGate(story, { ...sources, headlines: sources.headlines.slice(0, 1) }), /second independent publisher/);
 });
 
 test('all article publishing paths reject stories without a featured image', () => {

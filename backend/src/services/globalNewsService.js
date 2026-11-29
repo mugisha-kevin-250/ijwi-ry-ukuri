@@ -302,6 +302,10 @@ async function searchTopic(topic, { number = 8 } = {}) {
 
   const key = 'auto-topic-' + crypto.createHash('sha256').update(query.toLowerCase()).digest('hex').slice(0, 32);
   const now = new Date();
+  const state = await GlobalNewsSyncState.findById(key).lean();
+  if (state?.nextAllowedAt && new Date(state.nextAllowedAt) > now) {
+    return { ok: false, skipped: true, items: [], reason: 'This topic was searched recently; its six-hour quota cooldown is active.' };
+  }
   // World News API's free allowance is shared with the hourly Global News
   // refresh. Reserve at most 12 additional topic searches per UTC day so
   // autonomous category research cannot burn the entire newsroom quota.
@@ -321,10 +325,6 @@ async function searchTopic(topic, { number = 8 } = {}) {
   ).lean();
   if (!reservation) {
     return { ok: false, skipped: true, items: [], reason: 'Daily Auto Manage topic-search budget reached (12 searches). The normal feed refresh remains active.' };
-  }
-  const state = await GlobalNewsSyncState.findById(key).lean();
-  if (state?.nextAllowedAt && new Date(state.nextAllowedAt) > now) {
-    return { ok: false, skipped: true, items: [], reason: 'This topic was searched recently; its six-hour quota cooldown is active.' };
   }
 
   const nextAllowedAt = new Date(now.getTime() + 6 * 60 * 60 * 1000);

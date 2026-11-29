@@ -449,7 +449,7 @@ async function run() {
         }
       }
       const fullSources = extracted;
-      const domains = new Set(fullSources.map(item => sourceDomain(item.url)));
+      domains = new Set(fullSources.map(item => sourceDomain(item.url)));
       const urls = [...new Set(fullSources.map(item=>item.url))];
       const duplicate = await Article.findOne({
         $or:[{globalNewsLead:selected._id},{'sources.url':{$in:urls}}],

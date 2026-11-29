@@ -481,6 +481,7 @@ async function run() {
           extracted.push(item);
         }
       }
+      domains = new Set(extracted.map(item => sourceDomain(item.url)));
       // Record the exact research evidence available before the writing stage.
       // This distinguishes a failed source-discovery pass from a Gemini or
       // image-generation failure in the Scheduler Desk.

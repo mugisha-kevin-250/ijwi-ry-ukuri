@@ -115,7 +115,7 @@ export default function AdminSystemHealthPage() {
             <h2 className="flex items-center gap-2 font-bold text-slate-900"><HardDrive className="h-4 w-4" /> MongoDB storage</h2>
             <p className="mt-1 text-xs text-slate-500">Estimated database allocation, including collection storage and indexes.</p>
           </div>
-          {storage && <State ok={storage.remainingPercent > 20} yes="Storage available" no="Storage near capacity" />}
+          {storage && <State ok={storage.remainingPercent > 40} yes="Within 60% storage target" no="60% storage target reached" />}
         </div>
         {storage ? (
           <div className="mt-4 space-y-3">

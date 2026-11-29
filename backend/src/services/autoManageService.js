@@ -385,7 +385,8 @@ async function run() {
         if (!topicSearch.ok && !topicSearch.skipped) result.topicSearchErrors.push(String(topicSearch.reason || 'Topic search failed').slice(0, 180));
         const extra = (await Promise.all((topicSearch.items || [])
           .filter(item => item.link && sourceDomain(item.link) !== sourceDomain(selected.link))
-          .map(extractLead))).filter(Boolean);
+          .map(extractLead))).filter(item => item &&
+            relatedScore(selected.title, [item.title, item.text].join(' ')) >= 0.25);
         const seenDomains = new Set(extracted.map(item => sourceDomain(item.url)));
         for (const item of extra) {
           const domain = sourceDomain(item.url);

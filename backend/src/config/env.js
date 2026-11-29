@@ -75,6 +75,10 @@ module.exports = {
   // copy below is only a cache. This caps the collection so the free 512MB
   // cluster cannot be filled silently and take the whole database down.
   UPLOAD_STORE_LIMIT_MB: Number(process.env.UPLOAD_STORE_LIMIT_MB || 400),
+  // Atlas M0 has a 512MB data-storage allowance; override for another cluster tier.
+  MONGODB_STORAGE_LIMIT_MB: Math.max(1, Number(process.env.MONGODB_STORAGE_LIMIT_MB || 512)),
+  // Server-side Pixabay fallback for verified Auto Manage story images.
+  PIXABAY_API_KEY: process.env.PIXABAY_API_KEY || '',
   // Google Identity Services client id. Must match the frontend's
   // VITE_GOOGLE_CLIENT_ID, since it is the token audience we verify.
   GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID || '',

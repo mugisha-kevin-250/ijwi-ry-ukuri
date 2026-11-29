@@ -343,6 +343,7 @@ app.get('/api/health', (req, res) => {
       emailWarning: mailState.warning || null,
       push: Boolean(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY),
       ai: Boolean(env.GEMINI_API_KEY),
+      pixabay: Boolean(env.PIXABAY_API_KEY),
       weather: Boolean(env.WEATHERAPI_KEY),
       translate: Boolean(env.GOOGLE_TRANSLATE_API_KEY),
     },

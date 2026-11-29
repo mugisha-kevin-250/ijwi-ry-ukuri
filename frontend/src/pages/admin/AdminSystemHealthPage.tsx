@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Activity, AlertTriangle, CheckCircle2, Database, RefreshCw, Server } from 'lucide-react'
+import { Activity, AlertTriangle, CheckCircle2, Database, HardDrive, RefreshCw, Server } from 'lucide-react'
 import { apiClient, serverMessage } from '../../services/apiClient'
 
 type Health = {
@@ -8,6 +8,19 @@ type Health = {
   wired: Record<string, boolean | string | null>
 }
 type Readiness = { success: boolean; status: string; database: boolean }
+type Storage = {
+  database: string
+  capacityMB: number
+  usedMB: number
+  remainingMB: number
+  usedPercent: number
+  remainingPercent: number
+  dataMB: number
+  storageMB: number
+  indexMB: number
+  measuredAt: string
+  measurement: string
+}
 
 function State({ ok, yes = 'Available', no = 'Not configured' }: { ok: boolean; yes?: string; no?: string }) {
   return <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-bold ${ok ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-amber-200 bg-amber-50 text-amber-800'}`}>
@@ -19,6 +32,8 @@ function State({ ok, yes = 'Available', no = 'Not configured' }: { ok: boolean; 
 export default function AdminSystemHealthPage() {
   const [health, setHealth] = useState<Health | null>(null)
   const [readiness, setReadiness] = useState<Readiness | null>(null)
+  const [storage, setStorage] = useState<Storage | null>(null)
+  const [storageError, setStorageError] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [checkedAt, setCheckedAt] = useState<Date | null>(null)
@@ -27,16 +42,33 @@ export default function AdminSystemHealthPage() {
     setLoading(true)
     setError('')
     try {
-      const [healthResponse, readyResponse] = await Promise.all([
+      const [healthResult, readyResult, storageResult] = await Promise.allSettled([
         apiClient.get('/health'),
         apiClient.get('/health/ready'),
+        apiClient.get('/admin/system-health/storage'),
       ])
-      setHealth(healthResponse.data as unknown as Health)
-      setReadiness(readyResponse.data as unknown as Readiness)
+      if (healthResult.status === 'fulfilled') {
+        setHealth(healthResult.value.data as unknown as Health)
+      } else {
+        setHealth(null)
+        setError(serverMessage(healthResult.reason, 'The backend health check could not be reached.'))
+      }
+      if (readyResult.status === 'fulfilled') {
+        setReadiness(readyResult.value.data as unknown as Readiness)
+      } else {
+        setReadiness(null)
+        if (healthResult.status === 'fulfilled') setError(serverMessage(readyResult.reason, 'The database readiness check could not be reached.'))
+      }
+      if (storageResult.status === 'fulfilled') {
+        setStorage(storageResult.value.data.data as Storage)
+        setStorageError('')
+      } else {
+        setStorage(null)
+        setStorageError(serverMessage(storageResult.reason, 'MongoDB storage usage could not be measured.'))
+      }
       setCheckedAt(new Date())
     } catch (err) {
       setError(serverMessage(err, 'The backend health checks could not be reached.'))
-      setReadiness(null)
     } finally { setLoading(false) }
   }, [])
 
@@ -48,6 +80,7 @@ export default function AdminSystemHealthPage() {
     ['AI writing and research', health?.wired.ai === true, null],
     ['Weather provider', health?.wired.weather === true, null],
     ['Google translation', health?.wired.translate === true, null],
+    ['Pixabay image fallback', health?.wired.pixabay === true, health?.wired.pixabay === true ? null : 'Set PIXABAY_API_KEY in the backend environment'],
   ] as const
 
   return (
@@ -74,6 +107,38 @@ export default function AdminSystemHealthPage() {
           <div className="mt-3"><State ok={readiness?.database === true} yes="MongoDB ping succeeded" no={loading ? 'Checking' : 'Not ready'} /></div>
           <p className="mt-3 text-xs text-slate-500">Readiness endpoint: /api/health/ready</p>
         </article>
+      </section>
+
+      <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="flex items-center gap-2 font-bold text-slate-900"><HardDrive className="h-4 w-4" /> MongoDB storage</h2>
+            <p className="mt-1 text-xs text-slate-500">Estimated database allocation, including collection storage and indexes.</p>
+          </div>
+          {storage && <State ok={storage.remainingPercent > 20} yes="Storage available" no="Storage near capacity" />}
+        </div>
+        {storage ? (
+          <div className="mt-4 space-y-3">
+            <div className="flex flex-wrap items-end justify-between gap-2">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Remaining capacity</p>
+                <p className="mt-1 text-3xl font-extrabold tabular-nums text-slate-900">{storage.remainingPercent.toFixed(1)}%</p>
+              </div>
+              <p className="text-sm font-semibold tabular-nums text-slate-700">{storage.usedMB.toFixed(1)} MB used / {storage.capacityMB.toFixed(0)} MB</p>
+            </div>
+            <div className="h-3 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-label="MongoDB storage used" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, Math.max(0, storage.usedPercent))}>
+              <div className={`h-full rounded-full transition-all ${storage.usedPercent >= 80 ? 'bg-red-500' : storage.usedPercent >= 60 ? 'bg-amber-500' : 'bg-emerald-500'}`} style={{ width: `${Math.min(100, Math.max(0, storage.usedPercent))}%` }} />
+            </div>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div className="rounded-lg bg-slate-50 p-3"><p className="text-xs text-slate-500">Used</p><p className="mt-1 font-bold tabular-nums text-slate-900">{storage.usedMB.toFixed(1)} MB <span className="text-xs font-semibold text-slate-500">({storage.usedPercent.toFixed(1)}%)</span></p></div>
+              <div className="rounded-lg bg-slate-50 p-3"><p className="text-xs text-slate-500">Remaining</p><p className="mt-1 font-bold tabular-nums text-slate-900">{storage.remainingMB.toFixed(1)} MB <span className="text-xs font-semibold text-slate-500">({storage.remainingPercent.toFixed(1)}%)</span></p></div>
+              <div className="rounded-lg bg-slate-50 p-3"><p className="text-xs text-slate-500">Indexes</p><p className="mt-1 font-bold tabular-nums text-slate-900">{storage.indexMB.toFixed(1)} MB</p></div>
+            </div>
+            <p className="text-xs leading-relaxed text-slate-500">Measured {new Date(storage.measuredAt).toLocaleString()}. Estimate uses MongoDB dbStats storageSize + indexSize. Set MONGODB_STORAGE_LIMIT_MB to match your Atlas cluster's actual storage allowance (default: 512 MB).</p>
+          </div>
+        ) : (
+          <p className="mt-3 text-sm text-amber-800">{loading ? 'Checking MongoDB storage…' : storageError || 'Storage information is not available.'}</p>
+        )}
       </section>
 
       <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">

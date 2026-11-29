@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useEffect } from 'react'
 import ReactDOM from 'react-dom/client'
 import { RouterProvider } from 'react-router-dom'
 import { ToastContainer } from 'react-toastify'
@@ -17,6 +17,13 @@ import './index.css'
 
 registerServiceWorker()
 
+function RevealApp() {
+  useEffect(() => {
+    document.documentElement.classList.add('radar-app-ready')
+  }, [])
+  return null
+}
+
 // The reader's language used to be served by Google's own page-translation
 // widget, which rewrote the DOM in the browser and could only ever work on what
 // was already on screen. It is gone: a chosen language is now sent with every
@@ -26,6 +33,7 @@ registerServiceWorker()
 
 ReactDOM.createRoot(document.getElementById('app')!).render(
   <React.StrictMode>
+    <RevealApp />
     <ThemeProvider>
       <I18nProvider>
         <AuthProvider>

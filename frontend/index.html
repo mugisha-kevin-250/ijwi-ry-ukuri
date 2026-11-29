@@ -91,6 +91,11 @@
         ]
       }
     </script>
+    <style>
+      #app { visibility: hidden; }
+      html.radar-app-ready #app { visibility: visible; }
+    </style>
+    <noscript><style>#app { visibility: visible !important; }</style></noscript>
   </head>
   <body class="antialiased">
     <div id="app"></div>

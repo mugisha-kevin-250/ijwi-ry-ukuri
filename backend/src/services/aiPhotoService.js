@@ -44,6 +44,7 @@ const PROBE_TIMEOUT_MS = 8000;
 // The guard is shared with the one other endpoint that fetches a link a person
 // typed in, so the two cannot drift apart.
 const { isPublicHttpsImage } = require('./urlGuard');
+const env = require('../config/env');
 
 /**
  * Commons gives us a file page or a hosted path; both mean the same picture and
@@ -295,6 +296,59 @@ async function search(query, { limit = 8 } = {}) {
   };
 }
 
+/**
+ * Pixabay is the final image-discovery fallback when publisher, Gemini and
+ * Wikimedia results do not yield a usable photograph. Its key never leaves
+ * this server; every returned URL still goes through verify() before use.
+ */
+async function searchPixabay(query, { limit = 8 } = {}) {
+  const key = String(env.PIXABAY_API_KEY || '').trim();
+  if (!key) return { photos: [], note: 'Pixabay fallback is not configured. Set PIXABAY_API_KEY in the backend environment.' };
+  const term = String(query || '').replace(/\s+/g, ' ').trim().slice(0, 100);
+  if (!term) return { photos: [], note: 'A story topic is required for Pixabay image search.' };
+
+  const api = new URL('https://pixabay.com/api/');
+  api.searchParams.set('key', key);
+  api.searchParams.set('q', term);
+  api.searchParams.set('image_type', 'photo');
+  api.searchParams.set('orientation', 'horizontal');
+  api.searchParams.set('safesearch', 'true');
+  api.searchParams.set('per_page', String(Math.min(20, Math.max(5, Number(limit) || 8))));
+  api.searchParams.set('min_width', '1200');
+  api.searchParams.set('min_height', '900');
+  api.searchParams.set('order', 'popular');
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS * 2);
+  try {
+    const response = await fetch(api.toString(), {
+      signal: controller.signal,
+      headers: { 'user-agent': 'RADAR newsroom https://www.radartimes.2bd.net' }
+    });
+    if (!response.ok) throw new Error('Pixabay answered ' + response.status);
+    const payload = await response.json();
+    const photos = (Array.isArray(payload?.hits) ? payload.hits : []).map((hit) => ({
+      url: String(hit.fullHDURL || hit.largeImageURL || hit.webformatURL || ''),
+      originalUrl: String(hit.fullHDURL || hit.largeImageURL || hit.webformatURL || ''),
+      pageUrl: String(hit.pageURL || ''),
+      credit: String(hit.user ? hit.user + ' / Pixabay' : 'Pixabay contributor').slice(0, 160),
+      source: 'Pixabay',
+      why: String(hit.tags || term).slice(0, 200),
+      width: Number(hit.imageWidth) || 0,
+      height: Number(hit.imageHeight) || 0
+    })).filter((photo) => photo.url.startsWith('https://'));
+    return {
+      photos: photos.slice(0, Math.min(20, Math.max(1, Number(limit) || 8))),
+      note: photos.length ? '' : 'Pixabay returned no matching photographs for this topic.'
+    };
+  } catch (error) {
+    if (error.name === 'AbortError') throw new Error('Pixabay image search timed out');
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function readImageSize(buffer) {
   if (!buffer || buffer.length < 24) return null;
   // PNG: after the 8-byte signature comes IHDR with two big-endian 32-bit ints.
@@ -417,7 +471,7 @@ async function verify(photos = [], { limit = 8 } = {}) {
       checked.push({
         url: info.url,
         originalUrl: info.originalUrl || info.url,
-        pageUrl: info.pageUrl || info.url,
+        pageUrl: info.pageUrl || photo.pageUrl || info.url,
         credit: String(photo.credit || info.creditHint || '').slice(0, 160),
         source: String(photo.source || new URL(info.url).hostname).slice(0, 120),
         why: String(photo.why || '').slice(0, 200),
@@ -440,4 +494,4 @@ async function verify(photos = [], { limit = 8 } = {}) {
   return { photos: checked, dropped };
 }
 
-module.exports = { verify, search, searchWikiPageImages, isPublicHttpsImage, readImageSize, commonsFile, MAX_EDGE };
+module.exports = { verify, search, searchPixabay, searchWikiPageImages, isPublicHttpsImage, readImageSize, commonsFile, MAX_EDGE };

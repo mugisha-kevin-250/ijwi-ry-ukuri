@@ -71,6 +71,15 @@
             "value": "application/manifest+json"
           }
         ]
+      },
+      {
+        "source": "/articles.html",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache, no-store, must-revalidate"
+          }
+        ]
       }
     ]
   }

@@ -192,11 +192,11 @@ async function dailyCategoryPublished(target, dayStart) {
   return Article.countDocuments({ category:{ $in:target.ids }, status:'published', publishedAt:{ $gte:dayStart } });
 }
 
-async function verifiedFeaturedImage(title, sources) {
-  const candidates = [];
+async function verifiedFeaturedImage(title, sources, region = 'WORLD') {
+  const publisherCandidates = [];
   for (const source of sources) {
     for (const image of (source.images || [])) {
-      if (image?.url) candidates.push({
+      if (image?.url) publisherCandidates.push({
         url: image.url,
         credit: image.credit || source.source || sourceDomain(source.url),
         source: source.source || sourceDomain(source.url),
@@ -205,44 +205,82 @@ async function verifiedFeaturedImage(title, sources) {
       });
     }
   }
-  // Wikimedia's documented image APIs provide original dimensions, contributor
-  // and licence metadata. Search it when publishers do not expose a usable
-  // high-resolution original; never upscale or relabel a smaller image as UHD.
+
+  // Gemini is asked for every story. Its URLs are untrusted until fetched and measured.
+  let geminiCandidates = [];
   try {
-    const wiki = await aiPhotoService.search(title, { limit: 12 });
-    for (const photo of (wiki.photos || [])) candidates.push({
-      url: photo.originalUrl || photo.url,
-      credit: photo.credit || 'Wikimedia Commons contributor',
-      source: photo.source || 'Wikimedia Commons',
-      pageUrl: photo.pageUrl || photo.originalUrl || photo.url,
+    const named = await geminiService.photoLinks({ topic: title, region });
+    geminiCandidates = (named.photos || []).map((photo) => ({
+      ...photo,
+      source: photo.source || 'Gemini image research',
+      pageUrl: photo.pageUrl || photo.url,
       why: photo.why || title,
+    }));
+  } catch (error) {
+    console.warn('[radar-auto] Gemini image research unavailable:', error?.message || error);
+  }
+
+  async function pickVerified(candidates) {
+    if (!candidates.length) return null;
+    const unique = [];
+    const seen = new Set();
+    for (const item of candidates) {
+      const key = String(item.url || '').toLowerCase();
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      unique.push(item);
+    }
+    const checked = await aiPhotoService.verify(unique, { limit: 16 });
+    const photo = (checked.photos || [])
+      .filter(isPublishableImage)
+      .sort((a,b) => Number(is4k(b))-Number(is4k(a)) || Math.max(b.width,b.height)-Math.max(a.width,a.height))[0];
+    return photo ? {
+      url: photo.url,
+      credit: photo.credit || photo.source || 'Image contributor',
+      source: photo.source || 'Image provider',
+      pageUrl: photo.pageUrl || photo.originalUrl || photo.url,
+      caption: photo.why || title,
       width: photo.width,
       height: photo.height,
-    });
-  } catch (error) {
-    console.warn('[radar-auto] image search unavailable:', error?.message || error);
+    } : null;
   }
-  const unique = [];
-  const seen = new Set();
-  for (const item of candidates) {
-    const key = String(item.url || '').toLowerCase();
-    if (!key || seen.has(key)) continue;
-    seen.add(key);
-    unique.push(item);
-  }
-  const checked = await aiPhotoService.verify(unique, { limit: 16 });
-  const photo = (checked.photos || []).filter(isPublishableImage).sort((a,b) => Number(is4k(b))-Number(is4k(a)) || Math.max(b.width,b.height)-Math.max(a.width,a.height))[0];
-  return photo ? {
-    url: photo.url,
-    credit: photo.credit || photo.source || 'Image contributor',
-    source: photo.source || 'Image provider',
-    pageUrl: photo.pageUrl || photo.originalUrl || photo.url,
-    caption: photo.why || title,
-    width: photo.width,
-    height: photo.height,
-  } : null;
-}
 
+  const direct = await pickVerified([...publisherCandidates.slice(0, 8), ...geminiCandidates.slice(0, 8)]);
+  if (direct) return direct;
+
+  // Commons carries contributor and licence metadata; prefer it before Pixabay.
+  try {
+    const wiki = await aiPhotoService.search(title, { limit: 12 });
+    const photo = await pickVerified((wiki.photos || []).map((item) => ({
+      url: item.originalUrl || item.url,
+      originalUrl: item.originalUrl || item.url,
+      credit: item.credit || 'Wikimedia Commons contributor',
+      source: item.source || 'Wikimedia Commons',
+      pageUrl: item.pageUrl || item.originalUrl || item.url,
+      why: item.why || title,
+      width: item.width,
+      height: item.height,
+    })));
+    if (photo) return photo;
+  } catch (error) {
+    console.warn('[radar-auto] Wikimedia image search unavailable:', error?.message || error);
+  }
+
+  // Last resort: search Pixabay for the story subject. If it cannot supply a
+  // verified image, the lead is held and no article document is created.
+  try {
+    const pixabay = await aiPhotoService.searchPixabay(title, { limit: 16 });
+    const photo = await pickVerified(pixabay.photos || []);
+    if (photo) {
+      console.info('[radar-auto] verified Pixabay fallback image selected:', photo.width + 'x' + photo.height);
+      return photo;
+    }
+    if (pixabay.note) console.warn('[radar-auto] Pixabay image fallback:', pixabay.note);
+  } catch (error) {
+    console.warn('[radar-auto] Pixabay image search unavailable:', error?.message || error);
+  }
+  return null;
+}
 async function relatedGlobalLeads(lead) {
   const since = new Date(Date.now() - 7 * DAY_MS);
   const pool = await GlobalNewsItem.find({
@@ -435,7 +473,7 @@ async function run() {
         continue;
       }
 
-      const photo = await verifiedFeaturedImage(title,fullSources);
+      const photo = await verifiedFeaturedImage(title,fullSources,selected.region||'WORLD');
       if (!photo || !isPublishableImage(photo)) {
         result.held += 1;
         result.notes.push({category:category.name,id:String(selected._id),outcome:'retry',reason:'No relevant, verified image of at least 900px on its shortest edge was available. The lead remains eligible for a later retry.'});
@@ -500,7 +538,7 @@ async function run() {
           continue;
         }
         result.published += 1;
-        result.notes.push({category:category.name,id:String(article._id),title:article.title,outcome:'published',image:photo.width+'x'+photo.height,video:Boolean(videoFields.videoUrl),sources:fullSources.length});
+        result.notes.push({category:category.name,id:String(article._id),title:article.title,outcome:'published',image:photo.width+'x'+photo.height,imageSource:photo.source,video:Boolean(videoFields.videoUrl),sources:fullSources.length});
       } else {
         result.held += 1;
         result.notes.push({category:category.name,id:String(article._id),title:article.title,outcome:'held',reason:publicationGate||'Per-pass publication limit reached.',image:photo?photo.width+'x'+photo.height:'missing',video:Boolean(videoFields.videoUrl)});

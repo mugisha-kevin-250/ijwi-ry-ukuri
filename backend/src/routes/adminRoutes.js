@@ -1,4 +1,6 @@
 const express = require('express');
+const mongoose = require('mongoose');
+const env = require('../config/env');
 const crypto = require('crypto');
 const Article = require('../models/Article');
 const User = require('../models/User');
@@ -77,6 +79,39 @@ router.post('/automation/radar/run', async (req, res, next) => {
 });
 
 router.use(protect, requirePermission(DESK_PERMISSIONS));
+
+router.get('/system-health/storage', requirePermission([PERMISSIONS.managePlatform]), async (req, res, next) => {
+  try {
+    if (mongoose.connection.readyState !== 1 || !mongoose.connection.db) {
+      return errorResponse(res, 503, 'MongoDB is not connected; storage usage cannot be measured.');
+    }
+    const stats = await mongoose.connection.db.command({ dbStats: 1, scale: 1 });
+    const capacityMB = Math.max(1, Number(env.MONGODB_STORAGE_LIMIT_MB) || 512);
+    const capacityBytes = capacityMB * 1024 * 1024;
+    const dataBytes = Math.max(0, Number(stats.dataSize) || 0);
+    const storageBytes = Math.max(0, Number(stats.storageSize) || 0);
+    const indexBytes = Math.max(0, Number(stats.indexSize) || 0);
+    const usedBytes = storageBytes + indexBytes;
+    const usedMB = usedBytes / (1024 * 1024);
+    const usedPercent = Math.round((usedBytes / capacityBytes) * 1000) / 10;
+    const remainingPercent = Math.round(Math.max(0, 100 - usedPercent) * 10) / 10;
+    return successResponse(res, 200, 'MongoDB storage usage', {
+      database: stats.db || mongoose.connection.name || 'MongoDB',
+      capacityMB,
+      usedMB: Math.round(usedMB * 10) / 10,
+      remainingMB: Math.round(Math.max(0, capacityMB - usedMB) * 10) / 10,
+      usedPercent,
+      remainingPercent,
+      dataMB: Math.round((dataBytes / (1024 * 1024)) * 10) / 10,
+      storageMB: Math.round((storageBytes / (1024 * 1024)) * 10) / 10,
+      indexMB: Math.round((indexBytes / (1024 * 1024)) * 10) / 10,
+      measuredAt: new Date().toISOString(),
+      measurement: 'MongoDB dbStats storageSize + indexSize against MONGODB_STORAGE_LIMIT_MB.'
+    });
+  } catch (error) {
+    next(error);
+  }
+});
 
 router.get('/dashboard', requirePermission([PERMISSIONS.viewNewsroomDesk]), async (req, res, next) => {
   try {

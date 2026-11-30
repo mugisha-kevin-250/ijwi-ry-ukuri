@@ -1,6 +1,6 @@
 # RADAR unattended automation setup
 
-RADAR's own scheduler runs every 15 minutes while the Node service is awake. Render's free web services can sleep while idle, so this repository also includes a GitHub Actions wake-up workflow at `.github/workflows/radar-autonomous.yml`.
+RADAR's own scheduler runs every 15 minutes while the Node service is awake. Render's free web services can sleep while idle, so this repository also includes a GitHub Actions wake-up workflow at `.github/workflows/radar-auto-manage.yml`.
 
 ## One-time configuration
 
@@ -22,7 +22,7 @@ Save the environment changes and allow Render to redeploy.
 
 In the repository, open **Settings → Secrets and variables → Actions → New repository secret** and add:
 
-- `RADAR_API_URL`: the backend base URL only, for example `https://your-service.onrender.com`. Do not append `/api` or a route.
+- `RADAR_AUTOMATION_URL`: the backend base URL only, for example `https://your-service.onrender.com`. Do not append `/api` or a route.
 - `RADAR_AUTOMATION_TOKEN`: exactly the same value configured on Render.
 
 ### 4. Enable RADAR Auto Manage
@@ -34,7 +34,9 @@ In the RADAR admin desk, turn on Auto Manage once. After that, the backend reads
 - Render's in-process scheduler runs the job every 15 minutes while awake.
 - GitHub Actions sends a signed server-to-server POST every 15 minutes. This wakes a sleeping Render service and invokes the same scheduler job.
 - A MongoDB-backed lease prevents the two triggers or multiple backend instances from running the same pass concurrently.
-- The Scheduler Desk records the trigger, result, failures and skipped overlapping runs.
+- The Scheduler Desk records the trigger, result, failures and skipped overlapping runs, including fetched, drafted, published and held counts.
+- Newly fetched Global News leads are automatically marked verified for AI research. This does not publish the original feed item as a RADAR article; the article still has to pass source, editorial and image checks.
+- Short or incomplete Gemini stories receive one bounded repair attempt. Stories that still fail quality checks are held before an AI Writer article is created, so the same lead can be retried on a later pass.
 - Use the workflow's **Run workflow** action to request an immediate wake-up.
 
 ## Editorial and media rules
@@ -48,4 +50,4 @@ In the RADAR admin desk, turn on Auto Manage once. After that, the backend reads
 
 ## Troubleshooting
 
-If the GitHub workflow fails, check that both secrets exist and match, that `RADAR_API_URL` points to the backend (not the Firebase frontend), and that the Render service has completed its cold start. A missing Gemini key, disabled Auto Manage setting, missing ADMIN identity, empty categories or insufficient source evidence will be reported as a skipped/held run rather than silently bypassed.
+If the GitHub workflow fails, check that both secrets exist and match, that `RADAR_AUTOMATION_URL` points to the backend (not the Firebase frontend), and that the Render service has completed its cold start. A missing Gemini key, disabled Auto Manage setting, missing ADMIN identity, empty categories or insufficient source evidence will be reported as a skipped/held run rather than silently bypassed.

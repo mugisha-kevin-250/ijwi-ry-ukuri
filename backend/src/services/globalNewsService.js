@@ -12,6 +12,41 @@ const FEED_TIMEOUT_MS = 12000;
 const MAX_AGE_DAYS = 30;
 const API_URL = 'https://api.worldnewsapi.com/search-news';
 
+function buildLeadUpsertUpdate(item, { autoApprove, existingStatus, now = new Date() } = {}) {
+  const refreshFields = { sourceDesk: 'global-news' };
+  if (autoApprove && shouldAutoApproveLead(existingStatus)) {
+    refreshFields.reviewStatus = 'verified';
+    refreshFields.reviewedBy = null;
+    refreshFields.reviewedAt = now;
+    refreshFields.editorNote = 'Automatically approved for RADAR AI research when fetched. This is not approval to publish an article; source, accuracy, editorial and media checks still apply.';
+  }
+  if (item.description) refreshFields.description = item.description;
+  if (item.sourceContent && String(item.sourceContent).trim().length >= 500) {
+    refreshFields.sourceContent = String(item.sourceContent).slice(0, 30000);
+    refreshFields.extractionStatus = 'extracted';
+    refreshFields.sourceWordCount = Number(item.sourceWordCount) || String(item.sourceContent).trim().split(/\\s+/).length;
+    if (item.sourceAuthor) refreshFields.sourceAuthor = item.sourceAuthor;
+    if (item.sourcePublishedAt) refreshFields.sourcePublishedAt = item.sourcePublishedAt;
+  }
+  for (const field of ['imageUrl', 'imageCredit', 'imageSourceUrl', 'imageCaption', 'imageProvider']) {
+    if (item[field]) refreshFields[field] = item[field];
+  }
+
+  const insertFields = { ...item, sourceDesk: 'global-news', dedupeKey: keyFor(item), fetchedAt: now };
+  if (!Object.prototype.hasOwnProperty.call(refreshFields, 'reviewStatus')) {
+    insertFields.reviewStatus = autoApprove ? 'verified' : 'unreviewed';
+    insertFields.reviewedBy = null;
+    if (autoApprove) {
+      insertFields.reviewedAt = now;
+      insertFields.editorNote = 'Automatically approved for RADAR AI research when fetched. This is not approval to publish an article; source, accuracy, editorial and media checks still apply.';
+    }
+  }
+  // MongoDB rejects an update when the same path occurs in $set and
+  // $setOnInsert. Keep every insert-only field disjoint from refresh fields.
+  for (const field of Object.keys(refreshFields)) delete insertFields[field];
+  return { $set: refreshFields, $setOnInsert: insertFields };
+}
+
 function configuredFeeds() {
   let parsed;
   try { parsed = JSON.parse(env.WORLD_NEWS_FEEDS || '[]'); } catch { return []; }
@@ -205,44 +240,10 @@ async function saveItems(items) {
       }
     }
     try {
-      const refreshFields = { sourceDesk: 'global-news' };
-      if (autoApprove && shouldAutoApproveLead(existing?.reviewStatus)) {
-        refreshFields.reviewStatus = 'verified';
-        refreshFields.reviewedBy = null;
-        refreshFields.reviewedAt = new Date();
-        refreshFields.editorNote = 'Automatically approved for RADAR AI research when fetched. This is not approval to publish an article; source, accuracy, editorial and media checks still apply.';
-      }
-      if (item.description) refreshFields.description = item.description;
-      if (item.sourceContent && String(item.sourceContent).trim().length >= 500) {
-        refreshFields.sourceContent = String(item.sourceContent).slice(0, 30000);
-        refreshFields.extractionStatus = 'extracted';
-        refreshFields.sourceWordCount = Number(item.sourceWordCount) || String(item.sourceContent).trim().split(/\\s+/).length;
-        if (item.sourceAuthor) refreshFields.sourceAuthor = item.sourceAuthor;
-        if (item.sourcePublishedAt) refreshFields.sourcePublishedAt = item.sourcePublishedAt;
-      }
-      if (item.imageUrl) refreshFields.imageUrl = item.imageUrl;
-      if (item.imageCredit) refreshFields.imageCredit = item.imageCredit;
-      if (item.imageSourceUrl) refreshFields.imageSourceUrl = item.imageSourceUrl;
-      if (item.imageCaption) refreshFields.imageCaption = item.imageCaption;
-      if (item.imageProvider) refreshFields.imageProvider = item.imageProvider;
-      // A path cannot be updated by both $set and $setOnInsert in one Mongo
-      // operation. Existing records receive refresh fields; inserts receive the
-      // remaining source metadata, with no overlapping update paths.
-      const insertFields = { ...item, sourceDesk: 'global-news' };
-      Object.keys(refreshFields).forEach((field) => delete insertFields[field]);
+      const update = buildLeadUpsertUpdate(item, { autoApprove, existingStatus: existing?.reviewStatus });
       const outcome = await GlobalNewsItem.updateOne(
         { dedupeKey },
-        {
-          $set: refreshFields,
-          $setOnInsert: {
-            ...insertFields,
-            dedupeKey,
-            reviewStatus: autoApprove ? 'verified' : 'unreviewed',
-            reviewedBy: null,
-            ...(autoApprove ? { reviewedAt: new Date(), editorNote: 'Automatically approved for RADAR AI research when fetched. This is not approval to publish an article; source, accuracy, editorial and media checks still apply.' } : {}),
-            fetchedAt: new Date(),
-          },
-        },
+        update,
         { upsert: true, setDefaultsOnInsert: false },
       );
       saved += Number(outcome.upsertedCount || 0);
@@ -551,4 +552,4 @@ async function status() {
     lastFetchedAt: newest?.fetchedAt || null,
   };
 }
-module.exports = { configuredFeeds, parseFeed, refresh, list, status, worldApiItem, searchTopic, shouldAutoApproveLead, autoApproveEnabled, setAutoApproveEnabled };
+module.exports = { configuredFeeds, parseFeed, refresh, list, status, worldApiItem, searchTopic, shouldAutoApproveLead, autoApproveEnabled, setAutoApproveEnabled, buildLeadUpsertUpdate };

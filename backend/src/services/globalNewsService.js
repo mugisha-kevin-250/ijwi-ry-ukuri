@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const env = require('../config/env');
 const GlobalNewsItem = require('../models/GlobalNewsItem');
 const GlobalNewsSyncState = require('../models/GlobalNewsSyncState');
+const PlatformSetting = require('../models/PlatformSetting');
 const geminiService = require('./geminiService');
 const aiPhotoService = require('./aiPhotoService');
 
@@ -139,7 +140,23 @@ function worldApiItem(article) {
   };
 }
 
+async function autoApproveEnabled() {
+  const setting = await PlatformSetting.findOne({ key: 'globalNewsAutoApprove' }).lean();
+  // Preserve the current newsroom behaviour for existing installations until an admin switches it off.
+  return setting?.value !== false;
+}
+
+async function setAutoApproveEnabled(enabled) {
+  await PlatformSetting.findOneAndUpdate(
+    { key: 'globalNewsAutoApprove' },
+    { $set: { key: 'globalNewsAutoApprove', value: enabled === true, description: 'Automatically approve fetched Global News leads for RADAR AI research, never for direct publication.' } },
+    { upsert: true, new: true }
+  );
+  return enabled === true;
+}
+
 async function saveItems(items) {
+  const autoApprove = await autoApproveEnabled();
   let saved = 0;
   let processed = 0;
   let commonsLookups = 0;
@@ -176,7 +193,7 @@ async function saveItems(items) {
     }
     try {
       const refreshFields = { sourceDesk: 'global-news' };
-      if (shouldAutoApproveLead(existing?.reviewStatus)) {
+      if (autoApprove && shouldAutoApproveLead(existing?.reviewStatus)) {
         refreshFields.reviewStatus = 'verified';
         refreshFields.reviewedBy = null;
         refreshFields.reviewedAt = new Date();
@@ -207,10 +224,9 @@ async function saveItems(items) {
           $setOnInsert: {
             ...insertFields,
             dedupeKey,
-            reviewStatus: 'verified',
+            reviewStatus: autoApprove ? 'verified' : 'unreviewed',
             reviewedBy: null,
-            reviewedAt: new Date(),
-            editorNote: 'Automatically approved for RADAR AI research when fetched. This is not approval to publish an article; source, accuracy, editorial and media checks still apply.',
+            ...(autoApprove ? { reviewedAt: new Date(), editorNote: 'Automatically approved for RADAR AI research when fetched. This is not approval to publish an article; source, accuracy, editorial and media checks still apply.' } : {}),
             fetchedAt: new Date(),
           },
         },
@@ -418,11 +434,9 @@ async function refresh() {
   const rssItems = results.flatMap((result) => result.items);
   const rssSaved = await saveItems(rssItems);
   const api = await readWorldNewsApi();
-
-  // Bring the existing unreviewed Global News backlog into the same automatic
-  // AI-research queue as newly fetched leads. Never overwrite active reviews or
-  // editor rejections.
-  const backlogApproval = await GlobalNewsItem.updateMany(
+  const autoApprove = await autoApproveEnabled();
+  // Only move the existing backlog into the AI research queue while the switch is on.
+  const backlogApproval = autoApprove ? await GlobalNewsItem.updateMany(
     { sourceDesk: 'global-news', reviewStatus: 'unreviewed', fetchedAt: { $gte: new Date(Date.now() - MAX_AGE_DAYS * 86400000) } },
     { $set: {
       reviewStatus: 'verified',
@@ -430,7 +444,7 @@ async function refresh() {
       reviewedAt: new Date(),
       editorNote: 'Automatically approved for RADAR AI research. This is not approval to publish an article; source, accuracy, editorial and media checks still apply.',
     } },
-  );
+  ) : { modifiedCount: 0 };
 
   await GlobalNewsItem.deleteMany({
     fetchedAt: { $lt: new Date(Date.now() - MAX_AGE_DAYS * 86400000) },
@@ -514,6 +528,7 @@ async function status() {
   ]);
   return {
     configuredFeeds: configuredFeeds().length,
+    autoApproveEnabled: await autoApproveEnabled(),
     worldNewsApiConfigured: Boolean(env.WORLD_NEWS_API_KEY),
     worldNewsApiLastSuccessAt: apiState?.lastSuccessAt || null,
     worldNewsApiNextAllowedAt: apiState?.nextAllowedAt || null,
@@ -523,4 +538,4 @@ async function status() {
     lastFetchedAt: newest?.fetchedAt || null,
   };
 }
-module.exports = { configuredFeeds, parseFeed, refresh, list, status, worldApiItem, searchTopic, shouldAutoApproveLead };
+module.exports = { configuredFeeds, parseFeed, refresh, list, status, worldApiItem, searchTopic, shouldAutoApproveLead, autoApproveEnabled, setAutoApproveEnabled };

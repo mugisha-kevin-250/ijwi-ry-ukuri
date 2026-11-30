@@ -52,7 +52,7 @@ const navigation = {
       // every role that answers readers reaches it from here.
       { href: '/editor/comments', label: t('nav.editor.comments'), icon: MessageSquare, permission: 'moderateComments' as const },
       { href: '/mugishaimekevin/ai-writer', label: t('nav.admin.aiWriter'), icon: Sparkles, permission: 'runAiWriter' as const },
-      { href: '/mugishaimekevin/ai-activities', label: 'AI activity', icon: Activity, permission: 'runAiWriter' as const },
+      { href: '/mugishaimekevin/ai-activities', label: 'Auto Manage activity', icon: Activity, permission: 'runAiWriter' as const },
       { href: '/mugishaimekevin/payouts', label: t('nav.admin.payouts'), icon: DollarSign, permission: 'managePayouts' as const },
       { href: '/mugishaimekevin/messages', label: t('nav.admin.messages'), icon: Inbox, permission: 'moderateMessages' as const },
       // The relay that mails the codes and alerts, kept apart from the mail

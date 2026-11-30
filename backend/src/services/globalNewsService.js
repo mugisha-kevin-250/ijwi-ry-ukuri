@@ -152,6 +152,19 @@ async function setAutoApproveEnabled(enabled) {
     { $set: { key: 'globalNewsAutoApprove', value: enabled === true, description: 'Automatically approve fetched Global News leads for RADAR AI research, never for direct publication.' } },
     { upsert: true, new: true }
   );
+  // Enabling the switch also releases the current unreviewed backlog into the
+  // AI research queue. It never publishes an article and never changes rejections.
+  if (enabled === true) {
+    await GlobalNewsItem.updateMany(
+      { sourceDesk: 'global-news', reviewStatus: 'unreviewed', fetchedAt: { $gte: new Date(Date.now() - MAX_AGE_DAYS * 86400000) } },
+      { $set: {
+        reviewStatus: 'verified',
+        reviewedBy: null,
+        reviewedAt: new Date(),
+        editorNote: 'Automatically approved for RADAR AI research. This is not approval to publish an article; source, accuracy, editorial and media checks still apply.',
+      } }
+    );
+  }
   return enabled === true;
 }
 

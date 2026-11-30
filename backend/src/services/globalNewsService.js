@@ -145,10 +145,12 @@ async function saveItems(items) {
   let commonsLookups = 0;
   for (const original of items) {
     const item = { ...original };
+    if (!item.title || !item.link) continue;
+    const dedupeKey = keyFor(item);
     // Read the existing moderation state once. New fetched leads are auto-approved
     // for AI research, but a deliberate rejection or an editor's active review is
     // never overwritten by the background feed refresh.
-    const existing = await GlobalNewsItem.findOne({ dedupeKey: keyFor(item) })
+    const existing = await GlobalNewsItem.findOne({ dedupeKey })
       .select('imageUrl reviewStatus').lean();
 
     // Add Commons imagery to a bounded number of image-less leads per refresh.
@@ -169,8 +171,6 @@ async function saveItems(items) {
         }
       }
     }
-    if (!item || !item.title || !item.link) continue;
-    const dedupeKey = keyFor(item);
     try {
       const refreshFields = { sourceDesk: 'global-news' };
       if (shouldAutoApproveLead(existing?.reviewStatus)) {

@@ -543,19 +543,47 @@ async function run() {
       result.fullTextSources += fullSources.filter(item => item.status === 'extracted').length;
       result.corroboratingSources += fullSources.filter(item => item.status === 'corroborating').length;
       result.geminiWritesAttempted += 1;
-      const story = await geminiService.writeStory({
+      const storyInput = {
         topic:selected.title,
         audience:/^(RW|RWA|RWANDA)$/i.test(selected.region||'')?'rwanda':'world',
         region:selected.region||'WORLD',
         evidence:fullSources.slice(0,8),
-        angle:'Write an original, accurate RADAR ' + category.name + ' news report and file it specifically under ' + category.name + '. Base the report on at least one complete extracted publisher article and use a second independent publisher excerpt only for corroboration. Clearly attribute each source, do not treat a short excerpt as a full report, and do not add facts that the evidence does not support. Cross-check reporting, identify uncertainty, and never invent quotes, numbers, dates, people, scores or events. Paraphrase reporting; do not copy publisher paragraphs. Produce a strong headline, useful summary and at least five substantive paragraphs. If the evidence does not genuinely fit ' + category.name + ', do not force the category.'
-      });
+        angle:'Write an original, accurate RADAR ' + category.name + ' news report and file it specifically under ' + category.name + '. Base the report on at least one complete extracted publisher article and use a second independent publisher excerpt only for corroboration. Clearly attribute each source, do not treat a short excerpt as a full report, and do not add facts that the evidence does not support. Cross-check reporting, identify uncertainty, and never invent quotes, numbers, dates, people, scores or events. Paraphrase reporting; do not copy publisher paragraphs. Produce a strong headline, useful summary and at least five substantive paragraphs of at least 1,200 characters in total. If the evidence does not genuinely fit ' + category.name + ', do not force the category.'
+      };
+      let story = await geminiService.writeStory(storyInput);
       result.geminiWritesSucceeded += 1;
+      let failedGate = qualityGate(story,evidence);
+
+      // Gemini occasionally returns a headline and summary with a body too short
+      // for publication. Give it one bounded repair attempt rather than creating
+      // a pending_review article that can never pass the same gate on later runs.
+      if (failedGate && /headline|summary|too short|placeholder|incomplete/i.test(failedGate)) {
+        result.geminiWritesAttempted += 1;
+        try {
+          const repaired = await geminiService.writeStory({
+            ...storyInput,
+            angle: storyInput.angle + ' REPAIR REQUIREMENT: Your previous response did not pass RADAR quality checks. Return a complete article with a headline of at least 18 characters, a summary of at least 60 characters, and at least five distinct substantive paragraphs totaling at least 1,200 characters. Use only the supplied evidence. Do not pad, repeat, invent facts, or include AI disclaimers.'
+          });
+          result.geminiWritesSucceeded += 1;
+          const repairedGate = qualityGate(repaired,evidence);
+          if (!repairedGate || (!/high-impact/i.test(repairedGate) && repairedGate.length < failedGate.length)) {
+            story = repaired;
+            failedGate = repairedGate;
+          }
+        } catch (repairError) {
+          result.notes.push({ at:new Date().toISOString(),category:category.name,id:String(selected._id),outcome:'retry',reason:'Gemini repair attempt failed: '+String(repairError?.message||repairError).slice(0,140) });
+        }
+      }
+
       const title = String(story?.title||'').trim().slice(0,200);
-      const failedGate = qualityGate(story,evidence);
       if (!title || !story?.content || !story?.summary) {
         result.held += 1;
-        result.notes.push({ at: new Date().toISOString(),category:category.name,id:String(selected._id),outcome:'held',reason:'AI returned incomplete article fields.'});
+        result.notes.push({ at: new Date().toISOString(),category:category.name,id:String(selected._id),outcome:'held',reason:'AI returned incomplete article fields after one repair attempt.'});
+        continue;
+      }
+      if (failedGate) {
+        result.held += 1;
+        result.notes.push({ at:new Date().toISOString(),category:category.name,id:String(selected._id),title,outcome:'held',reason:failedGate+' The lead remains eligible for a later Auto Manage pass.' });
         continue;
       }
 
@@ -611,7 +639,7 @@ async function run() {
       });
       result.drafted += 1;
       const mediaGate = isPublishableImage(photo);
-      const publicationGate = failedGate || (!mediaGate?'Held: no verified high-resolution featured image is attached.':'');
+      const publicationGate = !mediaGate?'Held: no verified high-resolution featured image is attached.':'';
       if (!publicationGate && result.published < MAX_PUBLISH_PER_PASS) {
         const approval = await workflow.moveStory({article,to:'approved',by:null,note:'RADAR Auto Manage passed multi-source, editorial-quality and verified image checks.'});
         if (approval.error) {

@@ -85,7 +85,7 @@ module.exports = {
   // Web Push (VAPID). The private key stays in the gitignored env files.
   VAPID_PUBLIC_KEY: process.env.VAPID_PUBLIC_KEY || '',
   VAPID_PRIVATE_KEY: process.env.VAPID_PRIVATE_KEY || '',
-  VAPID_SUBJECT: process.env.VAPID_SUBJECT || 'https://ijwi-ry--ukuri.web.app',
+  VAPID_SUBJECT: process.env.VAPID_SUBJECT || 'https://www.radartimes.2bd.net',
   // Gemini writes the admin's story drafts. The key only ever lives here, on
   // the server; without it the AI writer stays hidden in the admin portal.
   GEMINI_API_KEY: apiKeyValue(process.env.GEMINI_API_KEY),

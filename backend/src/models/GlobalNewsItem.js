@@ -1,7 +1,7 @@
 const mongoose = require('mongoose');
 
 // A feed entry is a newsroom lead, never an automatically published RADAR article.
-// Keep publisher attribution and the original link; editors must independently verify it.
+// It may be auto-approved for AI research, but article-level source, editorial and media gates remain mandatory.
 const globalNewsItemSchema = new mongoose.Schema({
   dedupeKey: { type: String, required: true, unique: true, index: true },
   title: { type: String, required: true, trim: true, maxlength: 300 },

@@ -478,8 +478,8 @@ function sendPasswordResetCode({ to, code, ttlMinutes = 10, maxAttempts = 5 }) {
     '<p style="margin:0 0 14px;">Use this one-time code to reset your RADAR password.</p>',
     codeCard(digits),
     `<p style="margin:0 0 12px;"><strong>It expires in ${ttlMinutes} minutes</strong>, and it stops working after ${maxAttempts} wrong tries.</p>`,
-    '<p style="margin:0 0 14px;">Type it on the RADAR sign-in screen, then choose a new password.</p>',
-    '<p style="margin:0;color:#6b7889;font-size:14px;">If you did not ask for this, ignore the mail - nothing changes until a code is typed into the form.</p>',
+    '<p style="margin:0 0 14px;">Enter this code on the RADAR password recovery page, then choose a new password.</p>',
+    '<p style="margin:0;color:#6b7889;font-size:14px;">If you did not request a password reset, ignore this email. Nothing changes until the code is verified.</p>',
   ].join('\n');
   return send({
     to,

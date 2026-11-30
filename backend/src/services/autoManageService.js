@@ -152,6 +152,11 @@ function normalizeWords(value) {
 }
 function categoryScore(category, lead) {
   const slug = canonicalCategorySlug(category);
+  const sourceDesk = String(lead?.sourceDesk || (/^Google Trends topic:/i.test(String(lead?.description || '')) ? 'google-trends' : 'global-news')).toLowerCase();
+  // Every International desk lead belongs in World, regardless of whether its
+  // headline happens to contain the words "world" or "international".
+  if (sourceDesk === 'global-news') return slug === 'world' ? 100 : 0;
+  if (sourceDesk === 'google-trends' && slug === 'world') return 0;
   const text = ' ' + normalizeWords([lead?.title, lead?.description, lead?.region].join(' ')) + ' ';
   let score = 0;
   const mapped = CATEGORY_KEYWORDS[slug] || CATEGORY_KEYWORDS[slug.replace(/-(news|updates|stories|desk)$/,'')] || [];
@@ -198,7 +203,7 @@ async function collectGoogleTrendLeads() {
     seen.add(link);
     const dedupeKey = crypto.createHash('sha256').update(link.toLowerCase()).digest('hex');
     const result = await GlobalNewsItem.updateOne({ dedupeKey }, {
-      $set: { title: title.slice(0,300), sourceName: String(item.source || domain).slice(0,120), sourceUrl: 'https://' + domain, region: String(region.geo || 'WORLD').toUpperCase(), language:'en', fetchedAt:new Date() },
+      $set: { title: title.slice(0,300), sourceName: String(item.source || domain).slice(0,120), sourceUrl: 'https://' + domain, sourceDesk:'google-trends', region: String(region.geo || 'WORLD').toUpperCase(), language:'en', fetchedAt:new Date() },
       $setOnInsert: { dedupeKey, link, reviewStatus:'unreviewed', description: 'Google Trends topic: ' + String(topic.topic || '').slice(0,200) + '. Google traffic band: ' + String(topic.trafficLabel || 'not supplied') + '.' }
     }, { upsert:true });
     saved += Number(result.upsertedCount || 0);
@@ -207,7 +212,20 @@ async function collectGoogleTrendLeads() {
   return { provider:'google-trends', liveRegions:Number(radar.liveRegions||0), regionsChecked:(radar.geos||[]).length, topics:(radar.geos||[]).reduce((n,g)=>n+(g.topics||[]).length,0), headlinesProcessed:processed, leadsSaved:saved, checkedAt:radar.checkedAt || new Date().toISOString() };
 }
 async function dailyCategoryPublished(target, dayStart) {
-  return Article.countDocuments({ category:{ $in:target.ids }, status:'published', publishedAt:{ $gte:dayStart } });
+  // World is a rolling international desk, not a one-story-per-day section.
+  // Allow up to five Global News articles daily; other categories retain their
+  // existing one-per-day coverage guard.
+  if (canonicalCategorySlug(target.category) === 'world') {
+    const count = await Article.countDocuments({
+      category: { $in: target.ids },
+      status: 'published',
+      publishedAt: { $gte: dayStart },
+      globalNewsLead: { $exists: true },
+    });
+    return count >= 5;
+  }
+  const count = await Article.countDocuments({ category:{ $in:target.ids }, status:'published', publishedAt:{ $gte:dayStart } });
+  return count > 0;
 }
 
 async function verifiedFeaturedImage(title, sources, region = 'WORLD') {
@@ -303,7 +321,7 @@ async function relatedGlobalLeads(lead) {
   const since = new Date(Date.now() - 7 * DAY_MS);
   const pool = await GlobalNewsItem.find({
     _id: { $ne: lead._id },
-    reviewStatus: { $in: ['unreviewed', 'verified'] },
+    reviewStatus: { $in: ['unreviewed', 'reviewing', 'verified'] },
     $or: [{ publishedAt: { $gte: since } }, { publishedAt: null, fetchedAt: { $gte: since } }],
   }).sort({ publishedAt: -1, fetchedAt: -1 }).limit(80).lean();
   return pool
@@ -344,7 +362,7 @@ async function run() {
   dayStart.setUTCHours(0,0,0,0);
   const since = new Date(Date.now() - 7 * DAY_MS);
   const leads = await GlobalNewsItem.find({
-    reviewStatus:{ $in:['unreviewed','verified'] },
+    reviewStatus:{ $in:['unreviewed','reviewing','verified'] },
     $or:[{ publishedAt:{ $gte:since } },{ publishedAt:null, fetchedAt:{ $gte:since } }]
   }).sort({ publishedAt:-1, fetchedAt:-1 }).limit(300).lean();
 
@@ -367,6 +385,9 @@ async function run() {
   const used = new Set();
   const categoryStart = targets.length ? (Number(config.lastCategoryCursor || 0) % targets.length) : 0;
   const orderedTargets = [...targets.slice(categoryStart), ...targets.slice(0, categoryStart)];
+  // Always service World first so new international leads are not starved by
+  // the rotating topical-category research budget.
+  orderedTargets.sort((a, b) => Number(canonicalCategorySlug(b.category) === 'world') - Number(canonicalCategorySlug(a.category) === 'world'));
   for (const target of orderedTargets) {
     if (result.drafted >= MAX_DRAFTS_PER_PASS || result.published >= MAX_PUBLISH_PER_PASS || result.categoriesAttempted >= MAX_CATEGORY_ATTEMPTS_PER_PASS) break;
     result.categoriesAttempted += 1;

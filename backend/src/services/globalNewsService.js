@@ -161,7 +161,7 @@ async function saveItems(items) {
     if (!item || !item.title || !item.link) continue;
     const dedupeKey = keyFor(item);
     try {
-      const refreshFields = {};
+      const refreshFields = { sourceDesk: 'global-news' };
       if (item.description) refreshFields.description = item.description;
       if (item.sourceContent && String(item.sourceContent).trim().length >= 500) {
         refreshFields.sourceContent = String(item.sourceContent).slice(0, 30000);
@@ -178,7 +178,7 @@ async function saveItems(items) {
       // A path cannot be updated by both $set and $setOnInsert in one Mongo
       // operation. Existing records receive refresh fields; inserts receive the
       // remaining source metadata, with no overlapping update paths.
-      const insertFields = { ...item };
+      const insertFields = { ...item, sourceDesk: 'global-news' };
       Object.keys(refreshFields).forEach((field) => delete insertFields[field]);
       const outcome = await GlobalNewsItem.updateOne(
         { dedupeKey },

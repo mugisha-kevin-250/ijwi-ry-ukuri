@@ -705,12 +705,22 @@ export interface RadarAutoManageStatus {
     source?: string
     refreshed?: number
     researched?: number
+    sourceReportsFound?: number
+    sourceDomainsFound?: number
+    fullTextReportsFound?: number
+    corroboratingReportsFound?: number
+    fullTextSources?: number
+    corroboratingSources?: number
+    geminiWritesAttempted?: number
+    geminiWritesSucceeded?: number
+    imageSearches?: number
+    imagesVerified?: number
     categoriesChecked?: number
     categoriesAttempted?: number
     categoriesAlreadyCovered?: number
     categoriesMatched?: number
     trendResearch?: { liveRegions?: number; regionsChecked?: number; topics?: number; headlinesProcessed?: number; leadsSaved?: number }
-    globalNews?: { fetched?: number; saved?: number; failed?: number }
+    globalNews?: { fetched?: number; saved?: number; failed?: number; autoApprovedExisting?: number }
     drafted?: number
     published?: number
     duplicates?: number
@@ -720,6 +730,7 @@ export interface RadarAutoManageStatus {
     videosAttached?: number
     topicSearches?: number
     topicSearchArticles?: number
+    topicSearchErrors?: string[]
     topicSearchErrors?: string[]
     notes?: { id?: string; title?: string; category?: string; status?: string; topic?: string; error?: string; outcome?: string; reason?: string; media?: boolean; at?: string }[]
   } | null

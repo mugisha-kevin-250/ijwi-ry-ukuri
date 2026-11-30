@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Globe2, RefreshCw, ShieldAlert } from 'lucide-react'
+import { Globe2, RefreshCw, ShieldAlert, Eye, Send, CheckCircle2 } from 'lucide-react'
+import { adminAPI } from '../../services/api'
+type PreviewArticle = { _id: string; title: string; summary: string; content: string; featuredImage?: string; status: string; slug?: string }
 import { apiClient, serverMessage } from '../../services/apiClient'
 
 type Lead = { _id: string; title: string; englishTitle?: string; description?: string; englishDescription?: string; imageUrl?: string; link: string; sourceName: string; region: string; language?: string; publishedAt?: string | null; reviewStatus: string }
-type Status = { configuredFeeds: number; worldNewsApiConfigured?: boolean; worldNewsApiLastSuccessAt?: string | null; worldNewsApiQuotaLeft?: string | null; worldNewsApiLastError?: string | null; totalLeads: number; unreviewed: number; verified: number; lastFetchedAt?: string | null }
+type Status = { autoApproveEnabled?: boolean; configuredFeeds: number; worldNewsApiConfigured?: boolean; worldNewsApiLastSuccessAt?: string | null; worldNewsApiQuotaLeft?: string | null; worldNewsApiLastError?: string | null; totalLeads: number; unreviewed: number; verified: number; lastFetchedAt?: string | null }
 
 export default function AdminGlobalNewsPage() {
   const [status, setStatus] = useState<Status | null>(null)
@@ -12,20 +14,58 @@ export default function AdminGlobalNewsPage() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [preview, setPreview] = useState<PreviewArticle | null>(null)
+  const [workingLead, setWorkingLead] = useState('')
+  const [publishing, setPublishing] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true); setError('')
     try {
-      const [s, list] = await Promise.all([
-        apiClient.get<any>('/global-news/status'),
-        apiClient.get<any>('/global-news/queue', { page: 1, limit: 50, status: 'verified' }),
-      ])
-      setStatus(s.data as unknown as Status)
+      const s = await apiClient.get<any>('/global-news/status')
+      const nextStatus = s.data as unknown as Status
+      const list = await apiClient.get<any>('/global-news/queue', { page: 1, limit: 50, status: nextStatus.autoApproveEnabled === false ? 'unreviewed' : 'verified' })
+      setStatus(nextStatus)
       setItems((list.data as any).items || [])
     } catch (err) { setError(serverMessage(err, 'Could not load the global news desk.')) }
     finally { setLoading(false) }
   }, [])
   useEffect(() => { void load() }, [load])
+
+  const toggleAutoApprove = async () => {
+    if (!status || busy) return
+    setBusy(true); setError(''); setNotice('')
+    try {
+      const enabled = status.autoApproveEnabled === false
+      await apiClient.put('/global-news/auto-approve', { enabled })
+      setNotice(enabled ? 'Auto-approval enabled. New leads will enter RADAR AI research automatically, not publish automatically.' : 'Auto-approval disabled. New leads will wait for an editor to approve them.')
+      await load()
+    } catch (err) { setError(serverMessage(err, 'Could not update auto-approval.')) }
+    finally { setBusy(false) }
+  }
+
+  const createPreview = async (item: Lead) => {
+    setWorkingLead(item._id); setError(''); setNotice('')
+    try {
+      const response = await apiClient.post<any>(`/global-news/${item._id}/review`, { status: 'verified', note: 'Editor requested an AI-generated preview.' })
+      const article = response.data.article || response.data.data?.article
+      if (!article?._id) throw new Error('The AI did not return an article preview.')
+      setPreview(article)
+      setNotice('AI preview created. Review the headline, facts, source and image before publishing.')
+    } catch (err: any) { setError(err?.response?.data?.message || err?.message || 'Could not create the AI preview.') }
+    finally { setWorkingLead('') }
+  }
+
+  const publishPreview = async () => {
+    if (!preview?._id || publishing) return
+    setPublishing(true); setError('')
+    try {
+      await adminAPI.updateArticleStatus(preview._id, 'published')
+      setNotice('The article is now published and visible to readers.')
+      setPreview(null)
+      await load()
+    } catch (err: any) { setError(err?.response?.data?.message || 'Publication was blocked. Check the featured image and required article fields.') }
+    finally { setPublishing(false) }
+  }
 
   const refresh = async () => {
     setBusy(true); setNotice(''); setError('')
@@ -48,9 +88,11 @@ export default function AdminGlobalNewsPage() {
           <h1 className="mt-1 flex items-center gap-2 text-2xl font-extrabold text-slate-900"><Globe2 className="h-6 w-6" /> Global news intelligence</h1>
           <p className="mt-1 max-w-2xl text-sm text-slate-500">Fetched international leads are automatically approved for RADAR AI research. This does not publish a feed headline: Auto Manage must still create original reporting and pass independent-source, editorial and image checks. High-impact or insufficiently verified stories remain held for an editor.</p>
         </div>
-        <button onClick={() => void refresh()} disabled={busy || loading} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-50"><RefreshCw className={`h-4 w-4 ${busy ? 'animate-spin' : ''}`} /> Refresh international news</button>
+        <div className="flex flex-wrap gap-2"><button type="button" onClick={() => void toggleAutoApprove()} disabled={busy || loading} className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50 ${status?.autoApproveEnabled === false ? 'bg-slate-700 hover:bg-slate-800' : 'bg-emerald-600 hover:bg-emerald-700'}`}><CheckCircle2 className="h-4 w-4" /> Auto-approve: {status?.autoApproveEnabled === false ? 'OFF' : 'ON'}</button><button onClick={() => void refresh()} disabled={busy || loading} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-50"><RefreshCw className={`h-4 w-4 ${busy ? 'animate-spin' : ''}`} /> Refresh international news</button></div>
       </header>
       {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+
+      {preview && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="global-preview-title"><section className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl sm:p-7"><div className="flex items-start justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-wide text-blue-700">RADAR AI · Preview</p><h2 id="global-preview-title" className="mt-1 text-xl font-extrabold text-slate-900">Review before publishing</h2></div><button type="button" onClick={() => setPreview(null)} className="rounded-lg px-3 py-1 text-sm font-bold text-slate-500 hover:bg-slate-100">Close</button></div>{preview.featuredImage && <img src={preview.featuredImage} alt="" className="mt-4 max-h-64 w-full rounded-xl object-cover" />}<h3 className="mt-4 text-2xl font-black text-slate-900">{preview.title}</h3><p className="mt-2 text-base text-slate-600">{preview.summary}</p><div className="prose prose-slate mt-5 max-w-none whitespace-pre-wrap text-sm leading-7">{preview.content}</div><div className="mt-6 flex flex-wrap gap-2 border-t border-slate-100 pt-5"><button type="button" onClick={() => void publishPreview()} disabled={publishing || !preview.featuredImage} className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"><Send className="h-4 w-4" />{publishing ? 'Publishing…' : 'Publish immediately'}</button><button type="button" onClick={() => setPreview(null)} className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-700">Keep as draft / close</button></div>{!preview.featuredImage && <p className="mt-2 text-xs text-amber-700">A featured image is required before publication. Add one in the AI Writer editor, then publish.</p>}</section></div>}
       {notice && <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800"><p>{notice}</p></div>}
       <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {[
@@ -65,11 +107,11 @@ export default function AdminGlobalNewsPage() {
       {status?.worldNewsApiConfigured && status.worldNewsApiLastError && <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">World News API reported: <strong>{status.worldNewsApiLastError}</strong>. Check the backend service logs and API quota/key configuration.</div>}
       {status?.worldNewsApiConfigured && <p className="text-xs text-slate-500">World News API last successful sync: {status.worldNewsApiLastSuccessAt ? new Date(status.worldNewsApiLastSuccessAt).toLocaleString() : 'Not yet synced'}{status.worldNewsApiQuotaLeft ? ` · Quota remaining: ${status.worldNewsApiQuotaLeft}` : ''}</p>}
       <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-        <div className="border-b border-slate-100 px-4 py-4 sm:px-5"><h2 className="font-bold text-slate-900">Auto-approved international leads</h2><p className="mt-1 text-xs text-slate-500">Every fetched international lead is automatically approved for AI research. This is not article publication: RADAR Auto Manage still checks independent sources, article quality and featured images before it can publish original reporting. Rejected leads are not automatically approved again.</p></div>
+        <div className="border-b border-slate-100 px-4 py-4 sm:px-5"><h2 className="font-bold text-slate-900">{status?.autoApproveEnabled === false ? 'Leads awaiting approval' : 'Auto-approved international leads'}</h2><p className="mt-1 text-xs text-slate-500">Every fetched international lead is automatically approved for AI research. This is not article publication: RADAR Auto Manage still checks independent sources, article quality and featured images before it can publish original reporting. Rejected leads are not automatically approved again.</p></div>
         {loading ? <div className="space-y-3 p-5">{[1,2,3].map((x) => <div key={x} className="h-20 animate-pulse rounded-lg bg-slate-100" />)}</div> : !items.length ? <div className="p-10 text-center text-sm text-slate-500">No auto-approved leads are available yet. Refresh international news to fetch new leads.</div> : <ul className="divide-y divide-slate-100">{items.map((item) => <li key={item._id} className="flex min-w-0 flex-col gap-3 p-4 sm:p-5"><div className="min-w-0"><p className="text-xs font-bold uppercase tracking-wide text-blue-700">{item.sourceName} · {item.region} · Auto-approved for AI · Source language: {(item.language || 'unknown').toUpperCase()}</p><h3 className="mt-1 break-words font-semibold leading-snug text-slate-900">{item.englishTitle || item.title}</h3>{item.englishTitle && item.englishTitle !== item.title && <p className="mt-1 text-xs text-slate-400">Original: {item.title}</p>}
             {(item.englishDescription || item.description) && <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-slate-600">{item.englishDescription || item.description}</p>}
             {item.imageUrl && <img src={item.imageUrl} alt="" loading="lazy" referrerPolicy="no-referrer" className="mt-3 h-28 w-44 rounded-lg object-cover" />}
-            <a href={item.link} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block break-all text-xs text-blue-700 underline">Open publisher source</a></div></li>)}</ul>}
+            <div className="mt-3 flex flex-wrap items-center gap-3"><a href={item.link} target="_blank" rel="noopener noreferrer" className="break-all text-xs text-blue-700 underline">Open publisher source</a><button type="button" onClick={() => void createPreview(item)} disabled={Boolean(workingLead)} className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50"><Eye className="h-3.5 w-3.5" />{workingLead === item._id ? 'Generating preview…' : 'Create AI preview'}</button></div></div></li>)}</ul>}
       </section>
     </div>
   )

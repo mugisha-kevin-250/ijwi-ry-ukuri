@@ -19,7 +19,7 @@ firebase.initializeApp({
   measurementId: 'G-ZYZRQWS4NK',
 });
 const firebaseMessaging = firebase.messaging();
-const VERSION = 'radar-v68'
+const VERSION = 'radar-v69'
 const SHELL_CACHE = `${VERSION}-shell`
 const ASSET_CACHE = `${VERSION}-assets`
 const PAGE_CACHE = `${VERSION}-pages`

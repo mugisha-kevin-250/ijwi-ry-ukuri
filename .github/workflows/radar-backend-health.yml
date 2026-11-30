@@ -1,0 +1,44 @@
+name: RADAR Render backend health check
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - "backend/**"
+      - "render.yaml"
+      - ".github/workflows/radar-backend-health.yml"
+  workflow_dispatch:
+  schedule:
+    - cron: "23 */6 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wake Render and verify API health
+        env:
+          API_URL: https://studentnews-backend.onrender.com
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --retry 12 --retry-delay 15 --retry-all-errors "$API_URL/api/health" -o /tmp/radar-health.json
+          cat /tmp/radar-health.json
+
+      - name: Report Web Push configuration
+        env:
+          API_URL: https://studentnews-backend.onrender.com
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error "$API_URL/api/push/status" -o /tmp/radar-push.json
+          node - <<'NODE'
+          const fs = require('node:fs');
+          const response = JSON.parse(fs.readFileSync('/tmp/radar-push.json', 'utf8'));
+          const status = response.data || response;
+          console.log('Push API reachable:', true);
+          console.log('VAPID configured:', status.enabled === true);
+          if (status.enabled !== true) {
+            console.log('Action required: set matching VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY in Render environment, then redeploy.');
+          }
+          NODE

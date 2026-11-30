@@ -139,9 +139,14 @@ async function saveItems(items) {
   let commonsLookups = 0;
   for (const original of items) {
     const item = { ...original };
+    // Read the existing moderation state once. New fetched leads are auto-approved
+    // for AI research, but a deliberate rejection or an editor's active review is
+    // never overwritten by the background feed refresh.
+    const existing = await GlobalNewsItem.findOne({ dedupeKey: keyFor(item) })
+      .select('imageUrl reviewStatus').lean();
+
     // Add Commons imagery to a bounded number of image-less leads per refresh.
     if (!item.imageUrl && commonsLookups < 12) {
-      const existing = await GlobalNewsItem.findOne({ dedupeKey: keyFor(item) }).select('imageUrl').lean();
       if (!existing?.imageUrl) {
         commonsLookups += 1;
         try {
@@ -162,6 +167,12 @@ async function saveItems(items) {
     const dedupeKey = keyFor(item);
     try {
       const refreshFields = { sourceDesk: 'global-news' };
+      if (!existing || !['rejected', 'reviewing'].includes(existing.reviewStatus)) {
+        refreshFields.reviewStatus = 'verified';
+        refreshFields.reviewedBy = null;
+        refreshFields.reviewedAt = new Date();
+        refreshFields.editorNote = 'Automatically approved for RADAR AI research when fetched. This is not approval to publish an article; source, accuracy, editorial and media checks still apply.';
+      }
       if (item.description) refreshFields.description = item.description;
       if (item.sourceContent && String(item.sourceContent).trim().length >= 500) {
         refreshFields.sourceContent = String(item.sourceContent).slice(0, 30000);
@@ -184,7 +195,15 @@ async function saveItems(items) {
         { dedupeKey },
         {
           $set: refreshFields,
-          $setOnInsert: { ...insertFields, dedupeKey, reviewStatus: 'unreviewed', fetchedAt: new Date() },
+          $setOnInsert: {
+            ...insertFields,
+            dedupeKey,
+            reviewStatus: 'verified',
+            reviewedBy: null,
+            reviewedAt: new Date(),
+            editorNote: 'Automatically approved for RADAR AI research when fetched. This is not approval to publish an article; source, accuracy, editorial and media checks still apply.',
+            fetchedAt: new Date(),
+          },
         },
         { upsert: true, setDefaultsOnInsert: false },
       );

@@ -219,6 +219,20 @@ test('a pass that overlaps itself is written as skipped, not as a quiet minute',
   assert.equal(rows[1].status, 'ok');
 });
 
+test('a disabled Auto Manage pass is logged as skipped with its reason', async () => {
+  await SchedulerRun.deleteMany({ job: 'radar-auto-manage' });
+  const result = await schedulerLog.track({
+    job: 'radar-auto-manage',
+    trigger: 'github-actions',
+    fn: async () => ({ skipped: true, reason: 'Gemini is not configured.' }),
+  });
+  assert.equal(result.status, 'skipped');
+  assert.match(result.reason, /Gemini is not configured/);
+  const row = await SchedulerRun.findOne({ job: 'radar-auto-manage' }).lean();
+  assert.equal(row.status, 'skipped');
+  assert.match(row.error, /Gemini is not configured/);
+});
+
 test('the log keeps counts, not the copy', async () => {
   await SchedulerRun.deleteMany({});
   await schedulerLog.record({

@@ -38,7 +38,7 @@ function tidy(did) {
   // wrote, published or held stories. Nested research payloads and story text
   // are intentionally excluded from this compact diagnostic record.
   const preferred = [
-    'fetched','saved','failed','researched','categoriesChecked','categoriesAttempted',
+    'fetched','saved','failed','globalNewsFetched','globalNewsSaved','globalNewsFailed','autoApprovedExisting','researched','categoriesChecked','categoriesAttempted',
     'categoriesAlreadyCovered','categoriesMatched','drafted','published','held',
     'duplicates','mediaAttached','verified4kImages','videosAttached',
     'sourceReportsFound','sourceDomainsFound','topicSearches','topicSearchArticles',

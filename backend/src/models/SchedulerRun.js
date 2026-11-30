@@ -16,7 +16,7 @@ const mongoose = require('mongoose');
  * a job summary that carries story text turns a diagnostic into an archive.
  */
 const schedulerRunSchema = new mongoose.Schema({
-  // 'publish' | 'breaking' | 'radio' | 'scores' | 'weekly-pay'
+  // 'publish' | 'breaking' | 'radio' | 'scores' | 'global-news' | 'radar-auto-manage' | 'weekly-pay'
   job: { type: String, required: true, trim: true, lowercase: true },
   // 'ok' | 'failed' | 'skipped'. Skipped is its own answer because a pass that
   // refuses to overlap the last one looks, from the outside, exactly like a

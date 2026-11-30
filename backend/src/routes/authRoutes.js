@@ -355,7 +355,7 @@ router.post('/forgot-password', async (req, res, next) => {
     const { code, codeHash } = mintCode();
     await User.updateOne({ _id: user._id }, { $set: newResetFields(codeHash) });
 
-    const sent = await mail.sendSignInCode({
+    const sent = await mail.sendPasswordResetCode({
       to: email,
       code,
       // Say the same thing the code actually does, so a reader who finds an old

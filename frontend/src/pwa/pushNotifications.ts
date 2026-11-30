@@ -51,10 +51,21 @@ async function postQuiet(endpoint: string, quiet: boolean): Promise<void> {
  * configured from wherever the reader happens to be signed in.
  */
 export async function setQuietAlerts(quiet: boolean): Promise<void> {
+  if (window.firebase && Notification.permission === 'granted') {
+    const registration = await getServiceWorkerRegistration()
+    const messaging = window.firebase.messaging()
+    const token = await messaging.getToken({
+      vapidKey: 'BA0shOEWfeMiVDlK8AqAEnqzuqMGkjInbS0DSKzEp7kQFcaNNHxCFk1Kfr78EiGKRXhQGNUe8QrBB3k_HHTa8EY',
+      serviceWorkerRegistration: registration || undefined,
+    })
+    if (token) {
+      await apiClient.post('/fcm/quiet', { token, quiet })
+      rememberQuiet(quiet)
+      return
+    }
+  }
   const endpoint = await pushEndpoint()
   if (!endpoint) throw new Error('This device is not subscribed to alerts yet.')
-  // The server is the record. If it refused, the switch goes back to where it was
-  // rather than showing a promise nothing kept.
   await postQuiet(endpoint, quiet)
   rememberQuiet(quiet)
 }

@@ -89,6 +89,12 @@ async function track({ job, trigger = 'cron', fn }) {
   try {
     const did = await fn();
     const ms = Date.now() - started;
+    if (did?.skipped === true) {
+      const reason = String(did.reason || 'The job safely skipped this pass.').slice(0, ERROR_MAX);
+      await record({ job, status: 'skipped', trigger, did, ms, error: reason });
+      console.warn(`Scheduler ${job} (${trigger}) skipped in ${ms}ms: ${reason}`);
+      return { status: 'skipped', reason, did, ms };
+    }
     await record({ job, status: 'ok', trigger, did, ms });
     console.log(`Scheduler ${job} (${trigger}) ok in ${ms}ms${did ? ` ${JSON.stringify(did)}` : ''}`);
     return { status: 'ok', did, ms };

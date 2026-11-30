@@ -6,6 +6,7 @@ const globalNewsItemSchema = new mongoose.Schema({
   dedupeKey: { type: String, required: true, unique: true, index: true },
   title: { type: String, required: true, trim: true, maxlength: 300 },
   description: { type: String, trim: true, maxlength: 4000, default: '' },
+  sourceDesk: { type: String, enum: ['global-news', 'google-trends'], default: 'global-news', index: true },
   imageUrl: { type: String, trim: true, maxlength: 1200, default: '' },
   imageCredit: { type: String, trim: true, maxlength: 160, default: '' },
   imageCaption: { type: String, trim: true, maxlength: 300, default: '' },

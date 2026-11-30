@@ -3,6 +3,7 @@ const PushSubscription = require('../models/PushSubscription');
 const WriterProfile = require('../models/WriterProfile');
 const Follow = require('../models/Follow');
 const User = require('../models/User');
+const fcmPush = require('../services/fcmPushService');
 
 const SKIPPED = { sent: 0, expired: 0, failed: 0, total: 0, skipped: true };
 
@@ -65,8 +66,18 @@ async function sendBatch(subscriptions, payload) {
 }
 
 async function sendToAll(payload) {
-  if (!configured) return SKIPPED;
-  return sendBatch(await PushSubscription.find().lean(), payload);
+  const [web, firebase] = await Promise.all([
+    configured ? sendBatch(await PushSubscription.find().lean(), payload) : SKIPPED,
+    fcmPush.configured() ? fcmPush.sendToAll(payload) : SKIPPED,
+  ]);
+  return {
+    sent: web.sent + firebase.sent,
+    expired: web.expired + firebase.expired,
+    failed: web.failed + firebase.failed,
+    total: web.total + firebase.total,
+    providers: { webPush: web, firebase: firebase },
+    skipped: !configured && !fcmPush.configured(),
+  };
 }
 
 // Subscriptions carry the signing-in user, so followers can be addressed
@@ -81,14 +92,14 @@ async function followersOf(author) {
 }
 
 async function notifyArticlePublished(article) {
-  if (!configured) return SKIPPED;
+  if (!configured && !fcmPush.configured()) return SKIPPED;
 
   const url = `/article/${article.slug}`;
   const tag = `article-${article._id}`;
   const summary = article.summary || 'Inkuru nshya yasohotse / A new story is out.';
 
   const [subscriptions, followerIds] = await Promise.all([
-    PushSubscription.find().lean(),
+    configured ? PushSubscription.find().lean() : [],
     followersOf(article.author),
   ]);
 
@@ -104,17 +115,24 @@ async function notifyArticlePublished(article) {
   const followed = subscriptions.filter(isFollower);
   const others = subscriptions.filter((subscription) => !isFollower(subscription));
 
-  const results = await Promise.all([
-    sendBatch(followed, {
+  const payload = {
+    title: article.title,
+    body: summary,
+    url,
+    tag,
+  };
+  const [results, firebaseResult] = await Promise.all([
+    Promise.all([sendBatch(followed, {
       title: article.title,
       body: authorName ? `${authorName}: ${summary}` : summary,
       url,
       tag
     }),
-    sendBatch(others, { title: article.title, body: summary, url, tag })
+    sendBatch(others, { title: article.title, body: summary, url, tag })]),
+    fcmPush.configured() ? fcmPush.sendToAll(payload) : Promise.resolve(SKIPPED),
   ]);
 
-  return results.reduce(
+  const webResult = results.reduce(
     (total, part) => ({
       sent: total.sent + part.sent,
       expired: total.expired + part.expired,
@@ -123,6 +141,13 @@ async function notifyArticlePublished(article) {
     }),
     { sent: 0, expired: 0, failed: 0, total: 0 }
   );
+  return {
+    sent: webResult.sent + firebaseResult.sent,
+    expired: webResult.expired + firebaseResult.expired,
+    failed: webResult.failed + firebaseResult.failed,
+    total: webResult.total + firebaseResult.total,
+    providers: { webPush: webResult, firebase: firebaseResult },
+  };
 }
 
 // Publishing must never fail because a push hop is slow or unreachable.

@@ -463,19 +463,19 @@ function codeCard(code) {
  * client that refuses HTML - or an inbox preview that only shows the first line
  * - still gets the code.
  */
-function sendSignInCode({ to, code, subject = 'Your RADAR sign-in code', ttlMinutes = 10, maxAttempts = 5 }) {
+function sendPasswordResetCode({ to, code, ttlMinutes = 10, maxAttempts = 5 }) {
   const digits = String(code);
   const text = [
-    `Your RADAR sign-in code is ${digits}`,
+    `Your RADAR password reset code is ${digits}`,
     '',
     `It expires in ${ttlMinutes} minutes and stops working after ${maxAttempts} wrong tries.`,
-    'Type it on the RADAR sign-in screen, then choose a new password.',
+    'Enter this code on the RADAR password recovery page, then choose a new password.',
     '',
-    'RADAR will never ask you for this code by phone, message or email.',
-    'If you did not ask for it, ignore this mail and change your password the next time you sign in.',
+    'RADAR will never ask you for this code by phone, message or reply email.',
+    'If you did not request a password reset, ignore this email. Your password has not changed.',
   ].join('\n');
   const body = [
-    '<p style="margin:0 0 14px;">Use this code to finish resetting your password.</p>',
+    '<p style="margin:0 0 14px;">Use this one-time code to reset your RADAR password.</p>',
     codeCard(digits),
     `<p style="margin:0 0 12px;"><strong>It expires in ${ttlMinutes} minutes</strong>, and it stops working after ${maxAttempts} wrong tries.</p>`,
     '<p style="margin:0 0 14px;">Type it on the RADAR sign-in screen, then choose a new password.</p>',
@@ -483,10 +483,10 @@ function sendSignInCode({ to, code, subject = 'Your RADAR sign-in code', ttlMinu
   ].join('\n');
   return send({
     to,
-    subject,
+    subject: 'Reset your RADAR password',
     text,
-    purpose: 'signin-code',
-    html: shell({ title: 'Your sign-in code', preview: `Your RADAR sign-in code is ${digits}`, body }),
+    purpose: 'password-reset',
+    html: shell({ title: 'Reset your RADAR password', preview: `Your RADAR password reset code is ${digits}`, body }),
   });
 }
 
@@ -790,7 +790,7 @@ module.exports = {
   hashToken,
   findByToken,
   sendConfirmation,
-  sendSignInCode,
+  sendPasswordResetCode,
   announceByEmail,
   announceStory,
   alertLanguages,

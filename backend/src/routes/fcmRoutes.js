@@ -25,6 +25,16 @@ router.post('/token', optionalAuth, async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+router.post('/quiet', async (req, res, next) => {
+  try {
+    const token = String(req.body?.token || '').trim();
+    if (!token) return errorResponse(res, 400, 'token is required');
+    const result = await FcmToken.updateOne({ token }, { $set: { quiet: req.body?.quiet === true } });
+    if (!result.matchedCount) return errorResponse(res, 404, 'This device is not registered for Firebase notifications.');
+    return successResponse(res, 200, 'Notification preference saved.');
+  } catch (error) { next(error); }
+});
+
 router.post('/remove', async (req, res, next) => {
   try {
     const token = String(req.body?.token || '').trim();

@@ -45,6 +45,8 @@ Set:
 - MAILJET_SECRET
 - MAIL_FROM_EMAIL — an address verified with Mailjet.
 - MAIL_FROM_NAME — for example RADAR Newsroom.
+
+Set `MAILJET_API_KEY` and `MAILJET_SECRET` together. The backend sends via Mailjet HTTPS first; SMTP is not required for this API path. `MAIL_FROM_EMAIL` must be verified as a sender in Mailjet. The same mailer sends newsletter confirmation links and password-reset codes.
 - PUBLIC_URL — https://ijwi-ry--ukuri.web.app.
 - CLIENT_URL — https://ijwi-ry--ukuri.web.app.
 

@@ -41,10 +41,10 @@ In the RADAR admin desk, turn on Auto Manage once. After that, the backend reads
 
 ## Editorial and media rules
 
-- The AI needs Gemini configuration, active categories, fresh leads, at least two distinct publishers with extractable article text, and a complete article that passes the existing quality gate.
+- The AI needs Gemini configuration, active categories, fresh leads, at least one complete extracted publisher report plus corroborating text from a second independent publisher, and a complete article that passes the existing quality gate.
 - High-impact political, legal, medical, violence and allegation-related stories remain held for human editorial review.
 - A featured image must be a verified public HTTPS image with readable dimensions and at least 900 pixels on its shortest edge. Real UHD images are preferred and counted separately; the system never upscales a thumbnail or labels a smaller image as 4K.
-- If no qualifying image can be verified, no permanently blocked article is created. The lead remains eligible for a later retry.
+- If no qualifying image can be verified, no permanently blocked article is created. The lead remains eligible for a later retry. Short or incomplete Gemini output receives one repair attempt; high-impact topics are deliberately held for human review.
 - A video is attached only if a publisher provides a valid video URL accepted by the existing media normalizer. Video is optional; RADAR never invents video URLs.
 - Duplicate detection, source attribution, workflow transitions and publication audit events remain enabled.
 

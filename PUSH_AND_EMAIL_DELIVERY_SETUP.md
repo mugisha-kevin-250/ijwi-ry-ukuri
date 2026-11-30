@@ -8,7 +8,7 @@ In the Render dashboard, open the studentnews-backend service and add these envi
 
 - VAPID_PUBLIC_KEY
 - VAPID_PRIVATE_KEY
-- VAPID_SUBJECT — use a contact address such as mailto:newsroom@example.com or the public HTTPS site URL.
+- VAPID_SUBJECT — use `https://www.radartimes.2bd.net` (or a monitored `mailto:` contact address).
 
 Generate a matching key pair on a trusted local computer from the backend directory:
 

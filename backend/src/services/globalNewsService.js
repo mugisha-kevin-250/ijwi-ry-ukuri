@@ -146,6 +146,9 @@ async function saveItems(items) {
   for (const original of items) {
     const item = { ...original };
     if (!item.title || !item.link) continue;
+    const publishedAt = item.publishedAt ? new Date(item.publishedAt) : null;
+    if (publishedAt && !Number.isNaN(publishedAt.getTime()) &&
+        publishedAt < new Date(Date.now() - MAX_AGE_DAYS * 86400000)) continue;
     const dedupeKey = keyFor(item);
     // Read the existing moderation state once. New fetched leads are auto-approved
     // for AI research, but a deliberate rejection or an editor's active review is
@@ -420,7 +423,7 @@ async function refresh() {
   // AI-research queue as newly fetched leads. Never overwrite active reviews or
   // editor rejections.
   const backlogApproval = await GlobalNewsItem.updateMany(
-    { sourceDesk: 'global-news', reviewStatus: 'unreviewed' },
+    { sourceDesk: 'global-news', reviewStatus: 'unreviewed', fetchedAt: { $gte: new Date(Date.now() - MAX_AGE_DAYS * 86400000) } },
     { $set: {
       reviewStatus: 'verified',
       reviewedBy: null,

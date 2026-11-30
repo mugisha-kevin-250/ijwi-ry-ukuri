@@ -34,7 +34,7 @@ export default function AdminGlobalNewsPage() {
       const response = await apiClient.post<any>('/global-news/refresh', {})
       const result = (response.data as any).result || {}
       const api = result.worldNewsApi || {};
-      setNotice(`News refresh finished: ${result.fetched || 0} headlines read, ${result.saved || 0} new leads saved, ${result.failed || 0} source errors.${api.skipped && api.configured ? ' World News API is waiting for its quota-safe refresh window.' : api.error ? ` World News API: ${api.error}.` : api.configured ? ' World News API checked successfully.' : ' World News API is not configured.'}`)
+      setNotice(`News refresh finished: ${result.fetched || 0} headlines read, ${result.saved || 0} new leads saved, ${result.autoApprovedExisting || 0} existing leads auto-approved, ${result.failed || 0} source errors.${api.skipped && api.configured ? ' World News API is waiting for its quota-safe refresh window.' : api.error ? ` World News API: ${api.error}.` : api.configured ? ' World News API checked successfully.' : ' World News API is not configured.'}`)
       await load()
     } catch (err) { setError(serverMessage(err, 'The feed refresh could not complete.')) }
     finally { setBusy('') }

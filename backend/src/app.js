@@ -19,6 +19,7 @@ const userRoutes = require('./routes/userRoutes');
 const notificationRoutes = require('./routes/notificationRoutes');
 const uploadRoutes = require('./routes/uploadRoutes');
 const pushRoutes = require('./routes/pushRoutes');
+const fcmRoutes = require('./routes/fcmRoutes');
 const liveRoutes = require('./routes/liveRoutes');
 const radioRoutes = require('./routes/radioRoutes');
 const musicRoutes = require('./routes/musicRoutes');
@@ -341,7 +342,7 @@ app.get('/api/health', (req, res) => {
       // for a server that only mails its own domain. Named, never valued, for
       // exactly the reason the two lines above are.
       emailWarning: mailState.warning || null,
-      push: Boolean(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY),
+      push: Boolean((env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY) || process.env.FIREBASE_SERVICE_ACCOUNT_JSON),
       ai: Boolean(env.GEMINI_API_KEY),
       pixabay: Boolean(env.PIXABAY_API_KEY),
       worldNews: Boolean(env.WORLD_NEWS_API_KEY),
@@ -384,6 +385,7 @@ app.use('/api/articles', articleRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/upload', uploadRoutes);
 app.use('/api/push', pushRoutes);
+app.use('/api/fcm', fcmRoutes);
 app.use('/api/live', liveRoutes);
 // The radio timetable is read by every visitor, and building an edition is slow
 // enough on a cold database that it gets its own address rather than joining the

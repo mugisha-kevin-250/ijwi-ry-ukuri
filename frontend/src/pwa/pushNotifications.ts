@@ -3,6 +3,8 @@ import { getServiceWorkerRegistration } from './serviceWorker'
 
 declare global { interface Window { firebase?: any } }
 
+let foregroundListenerAttached = false;
+
 
 
 export type PushState = 'unsupported' | 'unavailable' | 'granted' | 'denied' | 'default'
@@ -101,6 +103,21 @@ export async function enablePushNotifications(): Promise<PushSubscription> {
     measurementId: 'G-ZYZRQWS4NK',
   })
   const messaging = window.firebase.messaging()
+  if (!foregroundListenerAttached) {
+    messaging.onMessage(async (payload: any) => {
+      const title = payload?.notification?.title || payload?.data?.title || 'RADAR'
+      const body = payload?.notification?.body || payload?.data?.body || ''
+      const worker = await navigator.serviceWorker.ready
+      await worker.showNotification(title, {
+        body,
+        icon: '/icons/icon-192x192.png',
+        badge: '/icons/icon-192x192.png',
+        data: { url: payload?.data?.url || '/' },
+        tag: payload?.data?.tag || 'radar-news',
+      })
+    })
+    foregroundListenerAttached = true
+  }
   const token = await messaging.getToken({
     vapidKey: 'BA0shOEWfeMiVDlK8AqAEnqzuqMGkjInbS0DSKzEp7kQFcaNNHxCFk1Kfr78EiGKRXhQGNUe8QrBB3k_HHTa8EY',
     serviceWorkerRegistration: registration,

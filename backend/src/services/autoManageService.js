@@ -73,7 +73,7 @@ async function setEnabled(enabled, ownerId) {
   };
   await PlatformSetting.findOneAndUpdate(
     { key: SETTING_KEY },
-    { $set: { key: SETTING_KEY, value, description: 'RADAR autonomous Global News desk research, verified 4K media, safeguarded AI publishing, and action logging.' } },
+    { $set: { key: SETTING_KEY, value, description: 'RADAR autonomous Global News desk research, verified high-resolution media (UHD preferred), safeguarded AI publishing, and action logging.' } },
     { upsert: true, new: true }
   );
   return getConfig();

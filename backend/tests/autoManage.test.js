@@ -42,9 +42,9 @@ test('all article publishing paths reject stories without a featured image', () 
 });
 
 test('RADAR assigns trending leads to relevant newsroom categories', () => {
-  assert.ok(autoManage.categoryScore({ slug: 'football', name: 'Football' }, { title: 'Champions League football final', region: 'GB' }) > 0);
-  assert.ok(autoManage.categoryScore({ slug: 'sports', name: 'Sports' }, { title: 'NBA basketball playoff series', region: 'US' }) > 0);
-  assert.ok(autoManage.categoryScore({ slug: 'technology', name: 'Technology' }, { title: 'New artificial intelligence model released', region: 'US' }) > 0);
-  assert.ok(autoManage.categoryScore({ slug: 'rwanda', name: 'Rwanda' }, { title: 'Local development update', region: 'RW' }) > 0);
-  assert.equal(autoManage.categoryScore({ slug: 'football', name: 'Football' }, { title: 'Central bank adjusts interest rates', region: 'US' }), 0);
+  assert.ok(autoManage.categoryScore({ slug: 'football', name: 'Football' }, { title: 'Champions League football final', region: 'GB', sourceDesk: 'google-trends' }) > 0);
+  assert.ok(autoManage.categoryScore({ slug: 'sports', name: 'Sports' }, { title: 'NBA basketball playoff series', region: 'US', sourceDesk: 'google-trends' }) > 0);
+  assert.ok(autoManage.categoryScore({ slug: 'technology', name: 'Technology' }, { title: 'New artificial intelligence model released', region: 'US', sourceDesk: 'google-trends' }) > 0);
+  assert.ok(autoManage.categoryScore({ slug: 'rwanda', name: 'Rwanda' }, { title: 'Local development update', region: 'RW', sourceDesk: 'google-trends' }) > 0);
+  assert.equal(autoManage.categoryScore({ slug: 'football', name: 'Football' }, { title: 'Central bank adjusts interest rates', region: 'US', sourceDesk: 'google-trends' }), 0);
 });

@@ -129,7 +129,7 @@ export default function AdminAiActivityPage() {
                             <div className="min-w-0 flex-1">
                               <p className="text-sm font-semibold text-slate-800">{item.title || item.topic || item.category || 'Research activity'}</p>
                               <p className="mt-0.5 text-xs text-slate-500">{item.category ? `Category: ${item.category} · ` : ''}{item.reason || item.error || 'Activity recorded.'}</p>
-                              <p className="mt-1 text-[11px] font-medium text-slate-400">Recorded in pass: {when(run.runAt)}</p>
+                              <p className="mt-1 text-[11px] font-medium text-slate-400">Action time: {when(item.at || run.runAt)}</p>
                             </div>
                             <span className={`h-fit rounded-full px-2 py-1 text-[10px] font-bold uppercase ${outcomeTone(item.outcome)}`}>{item.outcome || 'checked'}</span>
                           </li>

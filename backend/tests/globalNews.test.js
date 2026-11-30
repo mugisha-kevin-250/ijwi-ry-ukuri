@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { parseFeed } = require('../src/services/globalNewsService');
+const { parseFeed, shouldAutoApproveLead } = require('../src/services/globalNewsService');
 
 test('parses RSS headlines, dates and safe HTTPS links with publisher attribution', () => {
   const feed = { url: 'https://example.org/rss.xml', name: 'Example News', region: 'GB', language: 'en' };
@@ -17,4 +17,13 @@ test('rejects insecure and malformed links', () => {
   const items = parseFeed('<rss><item><title>Bad link</title><link>javascript:alert(1)</link></item><item><title>Good</title><link>https://example.org/good</link></item></rss>', feed);
   assert.equal(items.length, 1);
   assert.equal(items[0].title, 'Good');
+});
+
+
+test('fetched Global News leads are approved for AI research without overriding a rejection or active review', () => {
+  assert.equal(shouldAutoApproveLead(undefined), true, 'new leads are approved');
+  assert.equal(shouldAutoApproveLead('unreviewed'), true, 'previously unreviewed leads are approved on refresh');
+  assert.equal(shouldAutoApproveLead('verified'), true, 'verified leads remain eligible for AI research');
+  assert.equal(shouldAutoApproveLead('rejected'), false, 'an editor rejection is respected');
+  assert.equal(shouldAutoApproveLead('reviewing'), false, 'an active editor review is not interrupted');
 });

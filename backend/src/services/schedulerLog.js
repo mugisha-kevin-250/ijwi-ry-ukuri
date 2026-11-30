@@ -41,7 +41,9 @@ function tidy(did) {
     'fetched','saved','failed','globalNewsFetched','globalNewsSaved','globalNewsFailed','autoApprovedExisting','researched','categoriesChecked','categoriesAttempted',
     'categoriesAlreadyCovered','categoriesMatched','drafted','published','held',
     'duplicates','mediaAttached','verified4kImages','videosAttached',
-    'sourceReportsFound','sourceDomainsFound','topicSearches','topicSearchArticles',
+    'sourceReportsFound','sourceDomainsFound','fullTextReportsFound','corroboratingReportsFound',
+    'fullTextSources','corroboratingSources','geminiWritesAttempted','geminiWritesSucceeded',
+    'imageSearches','imagesVerified','topicSearches','topicSearchArticles',
     'refreshed','watched','expired','writers'
   ];
   const entries = Object.entries(did);

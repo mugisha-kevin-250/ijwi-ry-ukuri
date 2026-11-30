@@ -34,7 +34,23 @@ const ERROR_MAX = 400;
 function tidy(did) {
   if (!did || typeof did !== 'object') return undefined;
   const clean = {};
-  for (const [key, value] of Object.entries(did).slice(0, 8)) {
+  // Keep the operational counters that explain whether Auto Manage actually
+  // wrote, published or held stories. Nested research payloads and story text
+  // are intentionally excluded from this compact diagnostic record.
+  const preferred = [
+    'fetched','saved','failed','researched','categoriesChecked','categoriesAttempted',
+    'categoriesAlreadyCovered','categoriesMatched','drafted','published','held',
+    'duplicates','mediaAttached','verified4kImages','videosAttached',
+    'sourceReportsFound','sourceDomainsFound','topicSearches','topicSearchArticles',
+    'refreshed','watched','expired','writers'
+  ];
+  const entries = Object.entries(did);
+  const ordered = [
+    ...preferred.filter((key) => Object.prototype.hasOwnProperty.call(did, key)).map((key) => [key, did[key]]),
+    ...entries.filter(([key]) => !preferred.includes(key)),
+  ];
+  for (const [key, value] of ordered) {
+    if (Object.keys(clean).length >= 20) break;
     if (!/^[a-z][a-z0-9_-]{0,23}$/i.test(key)) continue;
     if (typeof value === 'number' && Number.isFinite(value)) clean[key] = Math.round(value);
     else if (typeof value === 'boolean') clean[key] = value;

@@ -52,7 +52,7 @@ function tidy(did) {
     ...entries.filter(([key]) => !preferred.includes(key)),
   ];
   for (const [key, value] of ordered) {
-    if (Object.keys(clean).length >= 20) break;
+    if (Object.keys(clean).length >= 30) break;
     if (!/^[a-z][a-z0-9_-]{0,23}$/i.test(key)) continue;
     if (typeof value === 'number' && Number.isFinite(value)) clean[key] = Math.round(value);
     else if (typeof value === 'boolean') clean[key] = value;

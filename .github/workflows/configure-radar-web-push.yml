@@ -1,0 +1,114 @@
+name: Configure RADAR Web Push on Render
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: radar-web-push-setup
+  cancel-in-progress: false
+
+jobs:
+  configure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check required GitHub secret
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+        run: |
+          if [ -z "$RENDER_API_KEY" ]; then
+            echo "::error::Add RENDER_API_KEY in GitHub Settings > Secrets and variables > Actions. It needs permission to read the service, edit environment variables, and run deploys."
+            exit 1
+          fi
+
+      - name: Install VAPID key generator
+        run: npm install --prefix "$RUNNER_TEMP/radar-web-push" web-push@3.6.7 --no-save --silent
+
+      - name: Configure VAPID keys and deploy backend
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          WEB_PUSH_MODULES: ${{ runner.temp }}/radar-web-push/node_modules
+          API_URL: https://studentnews-backend.onrender.com
+        run: |
+          node <<'NODE'
+          const webpush = require(process.env.WEB_PUSH_MODULES + '/web-push');
+          const apiRoot = 'https://api.render.com/v1';
+          const headers = {
+            Authorization: 'Bearer ' + process.env.RENDER_API_KEY,
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+          };
+          async function request(url, options = {}) {
+            const response = await fetch(url, { ...options, headers: { ...headers, ...(options.headers || {}) } });
+            const body = await response.text();
+            if (!response.ok) throw new Error('Render API ' + response.status + ' for ' + url + ': ' + body.slice(0, 600));
+            return body ? JSON.parse(body) : null;
+          }
+          async function wait(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
+
+          (async () => {
+            // Find the service by its stable Render name; do not hard-code a service ID.
+            const entries = await request(apiRoot + '/services?limit=100');
+            const services = Array.isArray(entries) ? entries.map(entry => entry.service || entry) : [];
+            const service = services.find(item => item.name === 'studentnews-backend' && item.type === 'web_service');
+            if (!service?.id) throw new Error('Could not find the Render web service named studentnews-backend. Check the RENDER_API_KEY workspace permissions.');
+
+            // Avoid rotating keys on repeated workflow runs: existing browser subscriptions
+            // are cryptographically tied to the current VAPID public key.
+            let pushStatus = null;
+            try {
+              const statusResponse = await fetch(process.env.API_URL + '/api/push/status');
+              if (statusResponse.ok) {
+                const envelope = await statusResponse.json();
+                pushStatus = envelope.data || envelope;
+              }
+            } catch (_) {}
+            if (pushStatus?.enabled === true) {
+              console.log('Web Push is already configured on the live backend; keeping the existing VAPID pair.');
+              return;
+            }
+
+            const keys = webpush.generateVAPIDKeys();
+            for (const [key, value] of Object.entries({
+              VAPID_PUBLIC_KEY: keys.publicKey,
+              VAPID_PRIVATE_KEY: keys.privateKey,
+              VAPID_SUBJECT: 'https://www.radartimes.2bd.net',
+            })) {
+              await request(apiRoot + '/services/' + service.id + '/env-vars/' + key, {
+                method: 'PUT',
+                body: JSON.stringify({ value }),
+              });
+              console.log('Updated Render environment variable: ' + key);
+            }
+
+            const deploy = await request(apiRoot + '/services/' + service.id + '/deploys', {
+              method: 'POST',
+              body: JSON.stringify({ clearCache: 'do_not_clear' }),
+            });
+            console.log('Render deploy queued: ' + (deploy.id || 'accepted'));
+
+            // Wait for the backend to reload its VAPID configuration.
+            for (let attempt = 1; attempt <= 36; attempt += 1) {
+              await wait(10000);
+              try {
+                const response = await fetch(process.env.API_URL + '/api/push/status', { cache: 'no-store' });
+                if (response.ok) {
+                  const envelope = await response.json();
+                  const status = envelope.data || envelope;
+                  if (status.enabled === true) {
+                    console.log('Verified: /api/push/status now reports enabled=true.');
+                    return;
+                  }
+                }
+              } catch (_) {}
+              console.log('Waiting for Render Web Push deployment (' + attempt + '/36)...');
+            }
+            throw new Error('Render deployment was triggered, but Web Push was not confirmed within six minutes. Check the Render deploy logs.');
+          })().catch(error => {
+            console.error(error.message);
+            process.exitCode = 1;
+          });
+          NODE

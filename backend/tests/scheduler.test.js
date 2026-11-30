@@ -227,6 +227,10 @@ test('the log keeps counts, not the copy', async () => {
     did: {
       published: 3,
       held: 1,
+      drafted: 2,
+      categoriesAttempted: 12,
+      sourceReportsFound: 7,
+      topicSearches: 3,
       headline: 'A whole sentence about a fire in Kigali that nobody needs in a diagnostic log',
       document: { content: 'the story itself' },
       ok: true,
@@ -236,7 +240,15 @@ test('the log keeps counts, not the copy', async () => {
   });
 
   const row = await SchedulerRun.findOne({ job: 'publish' }).lean();
-  assert.deepEqual(row.did, { published: 3, held: 1, ok: true }, 'a long string and a nested document are not counts');
+  assert.deepEqual(row.did, {
+    categoriesAttempted: 12,
+    drafted: 2,
+    published: 3,
+    held: 1,
+    sourceReportsFound: 7,
+    topicSearches: 3,
+    ok: true,
+  }, 'Auto Manage outcome counters are retained while story text and nested payloads are excluded');
   assert.equal(row.error.length, 400, 'the sentence is kept and the noise around it is cut');
   assert.equal(row.ms, 13);
 });

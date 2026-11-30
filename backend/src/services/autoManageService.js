@@ -514,7 +514,7 @@ async function run() {
       if (extracted.length < MIN_HEADLINES || domains.size < MIN_DISTINCT_PUBLISHERS ||
           !extracted.some(item => item.status === 'extracted' && String(item.text || '').trim().length >= MIN_SOURCE_TEXT_CHARS)) {
         result.held += 1;
-        result.notes.push({
+        result.notes.push({ at: new Date().toISOString(),
           category: category.name,
           id: String(selected._id),
           outcome: 'held',
@@ -535,7 +535,7 @@ async function run() {
       }).select('_id title status').lean();
       if (duplicate) {
         result.duplicates += 1;
-        result.notes.push({category:category.name,id:String(selected._id),outcome:'duplicate',reason:'A recent article already uses this lead or one of its publisher URLs.'});
+        result.notes.push({ at: new Date().toISOString(),category:category.name,id:String(selected._id),outcome:'duplicate',reason:'A recent article already uses this lead or one of its publisher URLs.'});
         continue;
       }
 
@@ -555,7 +555,7 @@ async function run() {
       const failedGate = qualityGate(story,evidence);
       if (!title || !story?.content || !story?.summary) {
         result.held += 1;
-        result.notes.push({category:category.name,id:String(selected._id),outcome:'held',reason:'AI returned incomplete article fields.'});
+        result.notes.push({ at: new Date().toISOString(),category:category.name,id:String(selected._id),outcome:'held',reason:'AI returned incomplete article fields.'});
         continue;
       }
 
@@ -563,7 +563,7 @@ async function run() {
       const photo = await verifiedFeaturedImage(title,fullSources,selected.region||'WORLD');
       if (!photo || !isPublishableImage(photo)) {
         result.held += 1;
-        result.notes.push({category:category.name,id:String(selected._id),outcome:'retry',reason:'No relevant, verified image at the required resolution was available. The lead remains eligible for a later retry.'});
+        result.notes.push({ at: new Date().toISOString(),category:category.name,id:String(selected._id),outcome:'retry',reason:'No relevant, verified image at the required resolution was available. The lead remains eligible for a later retry.'});
         continue;
       }
       result.imagesVerified += 1;
@@ -616,24 +616,24 @@ async function run() {
         const approval = await workflow.moveStory({article,to:'approved',by:null,note:'RADAR Auto Manage passed multi-source, editorial-quality and verified image checks.'});
         if (approval.error) {
           result.held += 1;
-          result.notes.push({category:category.name,id:String(article._id),outcome:'held',reason:approval.error});
+          result.notes.push({ at: new Date().toISOString(),category:category.name,id:String(article._id),outcome:'held',reason:approval.error});
           continue;
         }
         const publication = await workflow.moveStory({article:approval.article,to:'published',by:null,note:'Automatically published after Google Trends and Global News research, source checks and verified featured-image checks. Category: '+category.name+'.'});
         if (publication.error) {
           result.held += 1;
-          result.notes.push({category:category.name,id:String(article._id),outcome:'held',reason:publication.error});
+          result.notes.push({ at: new Date().toISOString(),category:category.name,id:String(article._id),outcome:'held',reason:publication.error});
           continue;
         }
         result.published += 1;
-        result.notes.push({category:category.name,id:String(article._id),title:article.title,outcome:'published',image:photo.width+'x'+photo.height,imageSource:photo.source,video:Boolean(videoFields.videoUrl),sources:fullSources.length});
+        result.notes.push({ at: new Date().toISOString(),category:category.name,id:String(article._id),title:article.title,outcome:'published',image:photo.width+'x'+photo.height,imageSource:photo.source,video:Boolean(videoFields.videoUrl),sources:fullSources.length});
       } else {
         result.held += 1;
-        result.notes.push({category:category.name,id:String(article._id),title:article.title,outcome:'held',reason:publicationGate||'Per-pass publication limit reached.',image:photo?photo.width+'x'+photo.height:'missing',video:Boolean(videoFields.videoUrl)});
+        result.notes.push({ at: new Date().toISOString(),category:category.name,id:String(article._id),title:article.title,outcome:'held',reason:publicationGate||'Per-pass publication limit reached.',image:photo?photo.width+'x'+photo.height:'missing',video:Boolean(videoFields.videoUrl)});
       }
     } catch (error) {
       result.held += 1;
-      result.notes.push({category:category.name,id:String(selected._id),outcome:'failed',error:String(error?.message||error).slice(0,180)});
+      result.notes.push({ at: new Date().toISOString(),category:category.name,id:String(selected._id),outcome:'failed',error:String(error?.message||error).slice(0,180)});
     }
   }
 

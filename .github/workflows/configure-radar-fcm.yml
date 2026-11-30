@@ -2,6 +2,13 @@ name: Configure RADAR Firebase Cloud Messaging
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'backend/src/services/firebaseAdmin.js'
+      - 'backend/src/services/fcmPushService.js'
+      - 'backend/src/models/FcmToken.js'
+      - '.github/workflows/configure-radar-fcm.yml'
 
 permissions:
   contents: read

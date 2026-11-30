@@ -2,6 +2,7 @@ const express = require('express');
 const env = require('../config/env');
 const PushSubscription = require('../models/PushSubscription');
 const pushService = require('../utils/pushService');
+const fcmPush = require('../services/fcmPushService');
 const { protect, requirePermission, optionalAuth } = require('../middleware/auth');
 const { PERMISSIONS } = require('../config/permissions');
 const { successResponse, errorResponse } = require('../utils/apiResponse');
@@ -25,12 +26,13 @@ router.get('/public-key', (req, res) => {
 
 router.get('/status', (req, res) => {
   return successResponse(res, 200, 'Push status', {
-    enabled: pushService.configured,
-    configured: pushService.configured,
+    enabled: pushService.configured || fcmPush.configured(),
+    configured: pushService.configured || fcmPush.configured(),
+    firebaseConfigured: fcmPush.configured(),
     publicKeyAvailable: Boolean(env.VAPID_PUBLIC_KEY),
     privateKeyAvailable: Boolean(env.VAPID_PRIVATE_KEY),
     subject: env.VAPID_SUBJECT,
-    reason: pushService.configured ? null : 'Set matching VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY values on the backend host, then redeploy.',
+    reason: (pushService.configured || fcmPush.configured()) ? null : 'Configure Firebase Admin credentials or matching VAPID keys on the backend host, then redeploy.',
   });
 });
 

@@ -18,13 +18,47 @@ jobs:
   health:
     runs-on: ubuntu-latest
     steps:
-      - name: Wait for Render to deploy this GitHub commit
+      - name: Require Render API credential for deterministic deploys
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+        run: |
+          if [ -z "$RENDER_API_KEY" ]; then
+            echo "::error::Add RENDER_API_KEY in GitHub Settings > Secrets and variables > Actions. It needs permission to read services and run deploys."
+            exit 1
+          fi
+
+      - name: Trigger Render deploy for this exact GitHub commit
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          EXPECTED_COMMIT: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          services="$(curl --fail --silent --show-error --max-time 30 \
+            -H "Authorization: Bearer $RENDER_API_KEY" \
+            -H "Accept: application/json" \
+            "https://api.render.com/v1/services?limit=100")"
+          service_id="$(printf '%s' "$services" | jq -r '[.[] | (.service // .) | select(.name == "studentnews-backend" and .type == "web_service")][0].id // empty')"
+          if [ -z "$service_id" ]; then
+            echo "::error::Render API could not find the web service named studentnews-backend. Check the API key's workspace access."
+            exit 1
+          fi
+          echo "Found Render backend service. Triggering deploy for $EXPECTED_COMMIT."
+          curl --fail-with-body --silent --show-error --max-time 60 \
+            -X POST "https://api.render.com/v1/services/$service_id/deploys" \
+            -H "Authorization: Bearer $RENDER_API_KEY" \
+            -H "Accept: application/json" \
+            -H "Content-Type: application/json" \
+            --data "{\"commitId\":\"$EXPECTED_COMMIT\",\"clearCache\":\"do_not_clear\"}" \
+            -o /tmp/radar-render-deploy.json
+          jq '{id, status, commit: .commit.id}' /tmp/radar-render-deploy.json
+
+      - name: Wait for Render to serve this GitHub commit
         env:
           API_URL: https://studentnews-backend.onrender.com
           EXPECTED_COMMIT: ${{ github.sha }}
         run: |
           set -euo pipefail
-          for attempt in $(seq 1 24); do
+          for attempt in $(seq 1 36); do
             if curl --fail --silent --show-error --max-time 20 "$API_URL/api/health" -o /tmp/radar-health.json; then
               cat /tmp/radar-health.json
               deployed_commit="$(node -e "const h=require('/tmp/radar-health.json'); process.stdout.write(String(h.commit || ''))")"
@@ -35,10 +69,10 @@ jobs:
                 exit 0
               fi
             fi
-            echo "Waiting for Render auto-deploy (attempt $attempt/24)..."
+            echo "Waiting for Render deployment (attempt $attempt/36)..."
             sleep 15
           done
-          echo "Render did not report the expected Git commit before the timeout."
+          echo "::error::Render did not report the expected Git commit before the timeout."
           exit 1
 
       - name: Report Web Push configuration
@@ -54,6 +88,6 @@ jobs:
           console.log('Push API reachable:', true);
           console.log('VAPID configured:', status.enabled === true);
           if (status.enabled !== true) {
-            console.log('Action required: set matching VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY in Render environment, then redeploy.');
+            console.log('Action required: run "Configure RADAR Web Push on Render" from GitHub Actions.');
           }
           NODE

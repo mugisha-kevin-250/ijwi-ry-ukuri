@@ -339,7 +339,7 @@ async function searchTopic(topic, { number = 8 } = {}) {
   // World News API treats spaces as AND. A full headline can therefore be
   // impossibly restrictive; use up to three distinctive terms and let the
   // publisher-title relevance check below reject unrelated results.
-  const terms = [...new Set((rawTopic.toLowerCase().match(/[a-z0-9]{3,}/g) || []).filter(word => !stopWords.has(word)))].slice(0, 3);
+  const terms = [...new Set((rawTopic.toLowerCase().match(/[a-z0-9]{3,}/g) || []).filter(word => !stopWords.has(word)))].slice(0, 2);
   const query = terms.join(' ').slice(0, 100);
   if (query.length < 3) return { ok: false, items: [], reason: 'Topic query is too short after removing common words.' };
   if (!env.WORLD_NEWS_API_KEY) return { ok: false, items: [], reason: 'WORLD_NEWS_API_KEY is not configured.' };
@@ -351,7 +351,7 @@ async function searchTopic(topic, { number = 8 } = {}) {
     return { ok: false, skipped: true, items: [], reason: 'This topic was searched recently; its six-hour quota cooldown is active.' };
   }
   // World News API's free allowance is shared with the hourly Global News
-  // refresh. Reserve at most 18 additional topic searches per UTC day so
+  // refresh. Reserve at most 24 additional topic searches per UTC day by default (configurable up to 60) so
   // autonomous category research cannot burn the entire newsroom quota.
   const dailyKey = 'radar-auto-topic-search-daily';
   const dayKey = now.toISOString().slice(0, 10);
@@ -363,12 +363,12 @@ async function searchTopic(topic, { number = 8 } = {}) {
     }, { upsert: true, new: true });
   }
   const reservation = await GlobalNewsSyncState.findOneAndUpdate(
-    { _id: dailyKey, dayKey, searchesToday: { $lt: 18 } },
+    { _id: dailyKey, dayKey, searchesToday: { $lt: Math.max(18, Math.min(60, Number(process.env.RADAR_AUTO_TOPIC_SEARCH_DAILY_LIMIT) || 24)) } },
     { $inc: { searchesToday: 1 } },
     { new: true }
   ).lean();
   if (!reservation) {
-    return { ok: false, skipped: true, items: [], reason: 'Daily Auto Manage topic-search budget reached (18 searches). The normal feed refresh remains active.' };
+    return { ok: false, skipped: true, items: [], reason: 'Daily Auto Manage topic-search budget reached. The normal feed refresh remains active.' };
   }
 
   const nextAllowedAt = new Date(now.getTime() + 6 * 60 * 60 * 1000);

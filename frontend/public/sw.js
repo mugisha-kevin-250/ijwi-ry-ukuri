@@ -7,7 +7,19 @@
  * cached shell — bump it here (and only here) or returning readers keep serving
  * the previous bundle forever.
  */
-const VERSION = 'radar-v67'
+importScripts('https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js');
+importScripts('https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging-compat.js');
+firebase.initializeApp({
+  apiKey: 'AIzaSyBI6-lIHmWvIofDW9XCQjg4BzLXu-gMwuM',
+  authDomain: 'ijwi-ry--ukuri.firebaseapp.com',
+  projectId: 'ijwi-ry--ukuri',
+  storageBucket: 'ijwi-ry--ukuri.firebasestorage.app',
+  messagingSenderId: '423361172120',
+  appId: '1:423361172120:web:edd7350421f2dd3c88b6ed',
+  measurementId: 'G-ZYZRQWS4NK',
+});
+const firebaseMessaging = firebase.messaging();
+const VERSION = 'radar-v68'
 const SHELL_CACHE = `${VERSION}-shell`
 const ASSET_CACHE = `${VERSION}-assets`
 const PAGE_CACHE = `${VERSION}-pages`

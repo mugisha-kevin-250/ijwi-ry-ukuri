@@ -27,7 +27,25 @@ router.get('/queue', protect, requirePermission(PERMISSIONS.managePlatform), asy
   try {
     const status = req.query.status === 'verified' ? 'verified' : 'unreviewed';
     const result = await service.list({ page: req.query.page, limit: req.query.limit, status, search: req.query.search, includeReviewStatus: true });
-    res.json({ success: true, ...result });
+    // Let the desk distinguish a lead that already has a live RADAR article
+    // from one that still needs its one-click publication action.
+    const leadIds = result.items.map((item) => item._id);
+    const draftIds = result.items.map((item) => item.draftArticle).filter(Boolean);
+    const linkedArticles = leadIds.length
+      ? await Article.find({
+          $or: [
+            { globalNewsLead: { $in: leadIds } },
+            ...(draftIds.length ? [{ _id: { $in: draftIds } }] : []),
+          ],
+        }).select('_id globalNewsLead status').lean()
+      : [];
+    const articleByLead = new Map(linkedArticles.map((article) => [String(article.globalNewsLead), article]));
+    const articleById = new Map(linkedArticles.map((article) => [String(article._id), article]));
+    const items = result.items.map((item) => {
+      const linked = articleByLead.get(String(item._id)) || articleById.get(String(item.draftArticle || ''));
+      return { ...item, articleStatus: linked?.status || null };
+    });
+    res.json({ success: true, ...result, items });
   } catch (error) { next(error); }
 });
 

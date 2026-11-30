@@ -39,6 +39,15 @@ router.post('/refresh', protect, requirePermission(PERMISSIONS.managePlatform), 
   try { res.json({ success: true, result: await service.refresh() }); } catch (error) { next(error); }
 });
 
+router.put('/auto-approve', protect, requirePermission(PERMISSIONS.managePlatform), async (req, res, next) => {
+  try {
+    const enabled = req.body?.enabled === true || req.body?.enabled === 'true';
+    await service.setAutoApproveEnabled(enabled);
+    await auditLog.recordSafely({ actor: req.user, action: 'global_news.auto_approve_changed', entityType: 'global_news_settings', entityLabel: 'Global News auto-approval', summary: `Global News auto-approval ${enabled ? 'enabled' : 'disabled'}`, details: { enabled }, req });
+    return res.json({ success: true, autoApproveEnabled: enabled, message: enabled ? 'New Global News leads will be auto-approved for AI research.' : 'New Global News leads will wait for manual approval.' });
+  } catch (error) { next(error); }
+});
+
 /**
  * A verified lead becomes an ORIGINAL English RADAR draft, never a live story.
  * The source's full article is not copied: the AI receives only its headline
@@ -92,11 +101,12 @@ router.post('/:id/review', protect, requirePermission(PERMISSIONS.managePlatform
         await existingLead.save();
         return res.json({ success: true, item: existingLead, article: recovered, alreadyCreated: true, message: 'The RADAR draft was recovered.' });
       }
-      return res.status(409).json({ success: false, message: 'This lead is already verified. Contact an administrator to recover its missing draft link.' });
+      // Auto-approved leads are research-eligible even when no draft exists yet.
+      // Let the editor start generation instead of treating approval as completed work.
     }
 
     claimedLead = await GlobalNewsItem.findOneAndUpdate(
-      { _id: req.params.id, reviewStatus: 'unreviewed' },
+      { _id: req.params.id, reviewStatus: { $in: ['unreviewed', 'verified'] } },
       { $set: { reviewStatus: 'reviewing', reviewedBy: req.user._id, reviewedAt: new Date(), editorNote: note } },
       { new: true }
     );

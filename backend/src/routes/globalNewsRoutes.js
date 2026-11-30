@@ -25,7 +25,8 @@ router.get('/', async (req, res, next) => {
 
 router.get('/queue', protect, requirePermission(PERMISSIONS.managePlatform), async (req, res, next) => {
   try {
-    const result = await service.list({ page: req.query.page, limit: req.query.limit, status: 'unreviewed', search: req.query.search, includeReviewStatus: true });
+    const status = req.query.status === 'verified' ? 'verified' : 'unreviewed';
+    const result = await service.list({ page: req.query.page, limit: req.query.limit, status, search: req.query.search, includeReviewStatus: true });
     res.json({ success: true, ...result });
   } catch (error) { next(error); }
 });

@@ -10,15 +10,16 @@ In the Render dashboard, open the studentnews-backend service and add these envi
 - VAPID_PRIVATE_KEY
 - VAPID_SUBJECT — use `https://www.radartimes.2bd.net` (or a monitored `mailto:` contact address).
 
-Generate a matching key pair on a trusted local computer from the backend directory:
+**Automated GitHub setup (recommended):**
 
-```bash
-npx web-push generate-vapid-keys
-```
+1. In Render Account Settings, create an API key with permission to read services, edit service environment variables, and run deploys. Render API keys are secrets; do not paste the key into chat or commit it.
+2. In this GitHub repository open Settings → Secrets and variables → Actions → New repository secret. Name it `RENDER_API_KEY` and paste the Render API key.
+3. Open Actions → **Configure RADAR Web Push on Render** → Run workflow. The workflow discovers the `studentnews-backend` service, generates a VAPID key pair only if push is not already configured, writes the private/public keys directly to Render, triggers a deploy, and waits for `/api/push/status` to report `enabled: true`. It never prints or stores the private key in the repository.
+4. The same `RENDER_API_KEY` also lets the backend health workflow trigger exact-commit Render deployments after backend changes.
 
-Copy the public key into VAPID_PUBLIC_KEY and the private key into VAPID_PRIVATE_KEY. Keep the private key only in Render's secret environment settings. Never commit it, put it in a frontend VITE_* variable, or share it in screenshots.
+If you prefer manual setup, generate a matching pair from the backend directory with `npx web-push generate-vapid-keys`, then add the public and private values directly to Render. Keep the private key only in Render's secret environment settings. Never commit it or put it in a frontend `VITE_*` variable.
 
-Redeploy the Render service after saving the variables. Check:
+The GitHub automation requires the Render API key once; a workflow cannot create or access a Render credential that has not been provided to GitHub. After the secret is added, trigger the setup workflow and it handles key generation and deployment. Check:
 
 - GET /api/push/status returns enabled: true.
 - GET /api/push/public-key returns a public key.

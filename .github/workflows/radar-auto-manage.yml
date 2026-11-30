@@ -16,7 +16,7 @@ jobs:
     steps:
       - name: Trigger the protected backend job
         env:
-          RADAR_AUTOMATION_URL: ${{ secrets.RADAR_AUTOMATION_URL }}
+          RADAR_AUTOMATION_URL: ${{ secrets.RADAR_AUTOMATION_URL || secrets.RADAR_API_URL }}
           RADAR_AUTOMATION_TOKEN: ${{ secrets.RADAR_AUTOMATION_TOKEN }}
         run: |
           if [ -z "$RADAR_AUTOMATION_URL" ] || [ -z "$RADAR_AUTOMATION_TOKEN" ]; then

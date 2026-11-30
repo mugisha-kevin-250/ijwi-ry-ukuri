@@ -18,13 +18,28 @@ jobs:
   health:
     runs-on: ubuntu-latest
     steps:
-      - name: Wake Render and verify API health
+      - name: Wait for Render to deploy this GitHub commit
         env:
           API_URL: https://studentnews-backend.onrender.com
+          EXPECTED_COMMIT: ${{ github.sha }}
         run: |
           set -euo pipefail
-          curl --fail --silent --show-error --retry 12 --retry-delay 15 --retry-all-errors "$API_URL/api/health" -o /tmp/radar-health.json
-          cat /tmp/radar-health.json
+          for attempt in $(seq 1 24); do
+            if curl --fail --silent --show-error --max-time 20 "$API_URL/api/health" -o /tmp/radar-health.json; then
+              cat /tmp/radar-health.json
+              deployed_commit="$(node -e "const h=require('/tmp/radar-health.json'); process.stdout.write(String(h.commit || ''))")"
+              echo "Render commit: $deployed_commit"
+              echo "GitHub commit: $EXPECTED_COMMIT"
+              if [ "$deployed_commit" = "$EXPECTED_COMMIT" ]; then
+                echo "Render is serving the exact commit pushed to GitHub."
+                exit 0
+              fi
+            fi
+            echo "Waiting for Render auto-deploy (attempt $attempt/24)..."
+            sleep 15
+          done
+          echo "Render did not report the expected Git commit before the timeout."
+          exit 1
 
       - name: Report Web Push configuration
         env:

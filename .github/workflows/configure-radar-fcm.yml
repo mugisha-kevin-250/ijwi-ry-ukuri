@@ -1,0 +1,59 @@
+name: Configure RADAR Firebase Cloud Messaging
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: radar-fcm-setup
+  cancel-in-progress: false
+
+jobs:
+  configure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Validate required secrets
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_IJWI_RY_UKURI }}
+        run: |
+          test -n "$RENDER_API_KEY" || { echo "::error::Missing RENDER_API_KEY GitHub Actions secret"; exit 1; }
+          test -n "$FIREBASE_SERVICE_ACCOUNT" || { echo "::error::Missing FIREBASE_SERVICE_ACCOUNT_IJWI_RY_UKURI GitHub Actions secret"; exit 1; }
+          node -e 'const s=JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT); if(s.project_id!=="ijwi-ry--ukuri") process.exit(1)' || { echo "::error::Firebase service account is invalid or belongs to another project"; exit 1; }
+
+      - name: Configure Firebase Admin credentials on Render
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_IJWI_RY_UKURI }}
+        run: |
+          node <<'NODE'
+          const headers = {
+            Authorization: 'Bearer ' + process.env.RENDER_API_KEY,
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+          };
+          async function request(url, options = {}) {
+            const response = await fetch(url, { ...options, headers: { ...headers, ...(options.headers || {}) } });
+            const body = await response.text();
+            if (!response.ok) throw new Error('Render API ' + response.status + ': ' + body.slice(0, 500));
+            return body ? JSON.parse(body) : null;
+          }
+          (async () => {
+            const entries = await request('https://api.render.com/v1/services?limit=100');
+            const services = Array.isArray(entries) ? entries.map(entry => entry.service || entry) : [];
+            const service = services.find(item => item.name === 'studentnews-backend' && item.type === 'web_service');
+            if (!service?.id) throw new Error('studentnews-backend was not found');
+            await request('https://api.render.com/v1/services/' + service.id + '/env-vars/FIREBASE_SERVICE_ACCOUNT_JSON', {
+              method: 'PUT',
+              body: JSON.stringify({ value: process.env.FIREBASE_SERVICE_ACCOUNT }),
+            });
+            console.log('Configured FIREBASE_SERVICE_ACCOUNT_JSON on the RADAR backend without printing its value.');
+            const deploy = await request('https://api.render.com/v1/services/' + service.id + '/deploys', {
+              method: 'POST', body: JSON.stringify({ clearCache: 'do_not_clear' }),
+            });
+            console.log('Render deployment queued: ' + (deploy.id || 'accepted'));
+          })().catch(error => { console.error(error.message); process.exitCode = 1; });
+          NODE

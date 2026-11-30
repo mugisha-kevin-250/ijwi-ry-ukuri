@@ -27,3 +27,35 @@ test('fetched Global News leads are approved for AI research without overriding 
   assert.equal(shouldAutoApproveLead('rejected'), false, 'an editor rejection is respected');
   assert.equal(shouldAutoApproveLead('reviewing'), false, 'an active editor review is not interrupted');
 });
+
+
+const { buildLeadUpsertUpdate } = require('../src/services/globalNewsService');
+
+test('Global News upsert never updates reviewStatus in both Mongo operators', () => {
+  const update = buildLeadUpsertUpdate({
+    title: 'World headline',
+    link: 'https://example.org/story',
+    sourceName: 'Example',
+    sourceUrl: 'https://example.org',
+    description: 'A short description',
+  }, { autoApprove: true, existingStatus: 'unreviewed', now: new Date('2026-11-30T00:00:00Z') });
+  const setPaths = Object.keys(update.$set);
+  const insertPaths = Object.keys(update.$setOnInsert);
+  assert.equal(setPaths.includes('reviewStatus'), true);
+  assert.equal(insertPaths.includes('reviewStatus'), false);
+  assert.equal(setPaths.some((path) => insertPaths.includes(path)), false);
+});
+
+test('Global News upsert preserves rejected status and initializes new lead status', () => {
+  const rejected = buildLeadUpsertUpdate({ title: 'Rejected', link: 'https://example.org/r' }, {
+    autoApprove: true, existingStatus: 'rejected',
+  });
+  assert.equal(rejected.$set.reviewStatus, undefined);
+  assert.equal(rejected.$setOnInsert.reviewStatus, 'verified');
+
+  const manual = buildLeadUpsertUpdate({ title: 'Manual', link: 'https://example.org/m' }, {
+    autoApprove: false, existingStatus: undefined,
+  });
+  assert.equal(manual.$set.reviewStatus, undefined);
+  assert.equal(manual.$setOnInsert.reviewStatus, 'unreviewed');
+});

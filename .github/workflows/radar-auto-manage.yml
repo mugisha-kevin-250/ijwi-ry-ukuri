@@ -12,7 +12,7 @@ jobs:
   run-radar-auto-manage:
     name: Wake backend and run RADAR AI Auto Manage
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - name: Trigger the protected backend job
         env:
@@ -25,7 +25,7 @@ jobs:
           fi
           url="${RADAR_AUTOMATION_URL%/}/api/admin/automation/radar/run"
           curl --fail-with-body --silent --show-error \
-            --retry 2 --retry-delay 10 --max-time 180 \
+            --retry 3 --retry-delay 15 --max-time 780 \
             -X POST "$url" \
             -H "Authorization: Bearer $RADAR_AUTOMATION_TOKEN" \
             -H "Accept: application/json" \

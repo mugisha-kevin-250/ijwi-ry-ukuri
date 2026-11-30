@@ -721,9 +721,9 @@ export interface RadarAutoManageStatus {
     topicSearches?: number
     topicSearchArticles?: number
     topicSearchErrors?: string[]
-    notes?: { id?: string; title?: string; category?: string; status?: string; topic?: string; error?: string; outcome?: string; reason?: string; media?: boolean }[]
+    notes?: { id?: string; title?: string; category?: string; status?: string; topic?: string; error?: string; outcome?: string; reason?: string; media?: boolean; at?: string }[]
   } | null
-  activityHistory?: { runAt: string; drafted: number; published: number; held: number; categoriesAttempted: number; topicSearches: number; topicSearchArticles: number; notes: { id?: string; title?: string; category?: string; topic?: string; outcome?: string; reason?: string; error?: string }[] }[]
+  activityHistory?: { runAt: string; drafted: number; published: number; held: number; categoriesAttempted: number; topicSearches: number; topicSearchArticles: number; notes: { id?: string; title?: string; category?: string; topic?: string; outcome?: string; reason?: string; error?: string; at?: string }[] }[]
   configured: boolean
   intervalMinutes: number
   sourceDeskUrl?: string

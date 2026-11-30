@@ -1,6 +1,7 @@
 const express = require('express');
 const env = require('../config/env');
 const PushSubscription = require('../models/PushSubscription');
+const FcmToken = require('../models/FcmToken');
 const pushService = require('../utils/pushService');
 const fcmPush = require('../services/fcmPushService');
 const { protect, requirePermission, optionalAuth } = require('../middleware/auth');
@@ -99,8 +100,8 @@ router.post('/unsubscribe', async (req, res, next) => {
 
 router.get('/subscriptions', protect, requirePermission([PERMISSIONS.sendPushAlerts]), async (req, res, next) => {
   try {
-    const count = await PushSubscription.countDocuments();
-    return successResponse(res, 200, 'Push subscribers', { count, enabled: pushService.configured });
+    const [webPushCount, firebaseCount] = await Promise.all([PushSubscription.countDocuments(), FcmToken.countDocuments()]);
+    return successResponse(res, 200, 'Push subscribers', { count: webPushCount + firebaseCount, webPushCount, firebaseCount, enabled: pushService.configured });
   } catch (error) {
     next(error);
   }

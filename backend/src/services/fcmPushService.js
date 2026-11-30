@@ -2,7 +2,10 @@ const FcmToken = require('../models/FcmToken');
 const { getMessaging } = require('./firebaseAdmin');
 
 function configured() {
-  return Boolean(process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
+  try {
+    const account = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON || 'null');
+    return Boolean(account && account.project_id === 'ijwi-ry--ukuri' && account.client_email && account.private_key);
+  } catch { return false; }
 }
 
 async function sendToAll(payload) {
@@ -31,7 +34,6 @@ async function sendToAll(payload) {
         notification: {
           channelId: 'radar-news',
           tag: String(payload.tag || 'radar-news'),
-          silent: batch.every((device) => device.quiet === true) || payload.silent === true,
         },
       },
       webpush: {
@@ -41,6 +43,7 @@ async function sendToAll(payload) {
           badge: 'https://www.radartimes.2bd.net/icons/icon-192x192.png',
           tag: String(payload.tag || 'radar-news'),
           requireInteraction: payload.requireInteraction === true,
+          silent: batch.every((device) => device.quiet === true) || payload.silent === true,
         },
         fcmOptions: { link: new URL(String(payload.url || '/'), 'https://www.radartimes.2bd.net').toString() },
       },

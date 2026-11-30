@@ -86,6 +86,12 @@ function parseFeed(xml, feed) {
 function keyFor(item) {
   return crypto.createHash('sha256').update(item.link.toLowerCase()).digest('hex');
 }
+
+// Feed ingestion approves a lead for AI research, not for publication. Preserve
+// an editor's active review and any explicit rejection on later feed refreshes.
+function shouldAutoApproveLead(existingStatus) {
+  return !['rejected', 'reviewing'].includes(String(existingStatus || '').toLowerCase());
+}
 async function readFeed(feed) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FEED_TIMEOUT_MS);
@@ -167,7 +173,7 @@ async function saveItems(items) {
     const dedupeKey = keyFor(item);
     try {
       const refreshFields = { sourceDesk: 'global-news' };
-      if (!existing || !['rejected', 'reviewing'].includes(existing.reviewStatus)) {
+      if (shouldAutoApproveLead(existing?.reviewStatus)) {
         refreshFields.reviewStatus = 'verified';
         refreshFields.reviewedBy = null;
         refreshFields.reviewedAt = new Date();
@@ -500,4 +506,4 @@ async function status() {
     lastFetchedAt: newest?.fetchedAt || null,
   };
 }
-module.exports = { configuredFeeds, parseFeed, refresh, list, status, worldApiItem, searchTopic };
+module.exports = { configuredFeeds, parseFeed, refresh, list, status, worldApiItem, searchTopic, shouldAutoApproveLead };

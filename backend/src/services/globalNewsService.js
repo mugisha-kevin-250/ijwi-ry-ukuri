@@ -416,6 +416,19 @@ async function refresh() {
   const rssSaved = await saveItems(rssItems);
   const api = await readWorldNewsApi();
 
+  // Bring the existing unreviewed Global News backlog into the same automatic
+  // AI-research queue as newly fetched leads. Never overwrite active reviews or
+  // editor rejections.
+  const backlogApproval = await GlobalNewsItem.updateMany(
+    { sourceDesk: 'global-news', reviewStatus: 'unreviewed' },
+    { $set: {
+      reviewStatus: 'verified',
+      reviewedBy: null,
+      reviewedAt: new Date(),
+      editorNote: 'Automatically approved for RADAR AI research. This is not approval to publish an article; source, accuracy, editorial and media checks still apply.',
+    } },
+  );
+
   await GlobalNewsItem.deleteMany({
     fetchedAt: { $lt: new Date(Date.now() - MAX_AGE_DAYS * 86400000) },
     reviewStatus: { $in: ['unreviewed', 'rejected'] },
@@ -426,6 +439,7 @@ async function refresh() {
     fetched: rssItems.length + Number(api.fetched || 0),
     saved: rssSaved.saved + Number(api.saved || 0),
     processed: rssSaved.processed,
+    autoApprovedExisting: Number(backlogApproval.modifiedCount || 0),
     failed: results.filter((x) => !x.ok).length + (api.ok === false ? 1 : 0),
     feeds: results.map(({ feed, ok, error, items }) => ({ feed, ok, error: error || null, items: items.length })),
     worldNewsApi: api,
@@ -490,8 +504,8 @@ async function list({ page = 1, limit = 20, region = '', status = '', search = '
 async function status() {
   const [total, unreviewed, verified, newest, apiState] = await Promise.all([
     GlobalNewsItem.countDocuments(),
-    GlobalNewsItem.countDocuments({ reviewStatus: 'unreviewed' }),
-    GlobalNewsItem.countDocuments({ reviewStatus: 'verified' }),
+    GlobalNewsItem.countDocuments({ sourceDesk: 'global-news', reviewStatus: 'unreviewed' }),
+    GlobalNewsItem.countDocuments({ sourceDesk: 'global-news', reviewStatus: 'verified' }),
     GlobalNewsItem.findOne().sort({ fetchedAt: -1 }).select('fetchedAt').lean(),
     GlobalNewsSyncState.findById('world-news-api').lean(),
   ]);

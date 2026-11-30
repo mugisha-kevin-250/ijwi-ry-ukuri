@@ -47,7 +47,7 @@ export default function AdminGlobalNewsPage() {
     setWorkingLead(item._id); setError(''); setNotice('')
     try {
       const response = await apiClient.post<any>(`/global-news/${item._id}/review`, { status: 'verified', note: 'Editor requested an AI-generated preview.' })
-      const article = response.data.article
+      const article = (response.data as any).article
       if (!article?._id) throw new Error('The AI did not return an article preview.')
       setPreview(article)
       setNotice('AI preview created. Review the headline, facts, source and image before publishing.')
@@ -79,7 +79,7 @@ export default function AdminGlobalNewsPage() {
         status: 'verified',
         note: 'Editor selected Publish on this Global News lead. Generate an original RADAR article and publish immediately if it passes the publication checks.',
       })
-      generated = response.data.article || null
+      generated = (response.data as any).article || null
       if (!generated?._id) throw new Error('RADAR AI did not return an article.')
       if (generated.status === 'published') {
         setNotice('This Global News lead already has a published RADAR article.')

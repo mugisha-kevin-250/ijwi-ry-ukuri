@@ -1,7 +1,7 @@
 import { apiClient } from '../services/apiClient'
 import { getServiceWorkerRegistration } from './serviceWorker'
 
-const VAPID_PUBLIC_KEY = (import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined) ?? ''
+
 
 // The key is also served by the API so a rotated VAPID pair does not require a
 // new frontend build.
@@ -94,30 +94,30 @@ function toUint8Array(base64Key: string): Uint8Array<ArrayBuffer> {
  */
 export async function enablePushNotifications(): Promise<PushSubscription> {
   if (!pushSupported()) throw new Error('This browser does not support notifications.')
-  const publicKey = await resolveVapidKey()
-  if (!publicKey) throw new Error('Notifications are not configured on this deployment.')
-
   const registration = await getServiceWorkerRegistration()
   if (!registration) throw new Error('The background service could not start.')
-
-  // Waiting for the worker keeps the first push from being dropped on install.
   await navigator.serviceWorker.ready
-
   const permission = await Notification.requestPermission()
   if (permission !== 'granted') throw new Error('Notification permission was not granted.')
-
-  const existing = await registration.pushManager.getSubscription()
-  const subscription =
-    existing ??
-    (await registration.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: toUint8Array(publicKey),
-    }))
-
-  // New installs receive visible but quiet alerts by default.
+  if (!window.firebase) throw new Error('Firebase messaging SDK did not load. Refresh the page and try again.')
+  if (!window.firebase.apps.length) window.firebase.initializeApp({
+    apiKey: 'AIzaSyBI6-lIHmWvIofDW9XCQjg4BzLXu-gMwuM',
+    authDomain: 'ijwi-ry--ukuri.firebaseapp.com',
+    projectId: 'ijwi-ry--ukuri',
+    storageBucket: 'ijwi-ry--ukuri.firebasestorage.app',
+    messagingSenderId: '423361172120',
+    appId: '1:423361172120:web:edd7350421f2dd3c88b6ed',
+    measurementId: 'G-ZYZRQWS4NK',
+  })
+  const messaging = window.firebase.messaging()
+  const token = await messaging.getToken({
+    vapidKey: 'BA0shOEWfeMiVDlK8AqAEnqzuqMGkjInbS0DSKzEp7kQFcaNNHxCFk1Kfr78EiGKRXhQGNUe8QrBB3k_HHTa8EY',
+    serviceWorkerRegistration: registration,
+  })
+  if (!token) throw new Error('Firebase did not issue a device token. Check the Firebase Web Push certificate and authorized domain.')
   rememberQuiet(true)
-  await apiClient.post('/push/subscribe', { subscription: subscription.toJSON(), quiet: quietStoredLocally() })
-  return subscription
+  await apiClient.post('/fcm/token', { token, quiet: true })
+  return { endpoint: token } as unknown as PushSubscription
 }
 
 // A device that subscribed while signed out has no user attached, so it would
@@ -135,15 +135,33 @@ export async function syncPushSubscription(): Promise<void> {
 
 export async function disablePushNotifications(): Promise<void> {
   const registration = await getServiceWorkerRegistration()
+  if (window.firebase && Notification.permission === 'granted') {
+    try {
+      const messaging = window.firebase.messaging()
+      const token = await messaging.getToken({
+        vapidKey: 'BA0shOEWfeMiVDlK8AqAEnqzuqMGkjInbS0DSKzEp7kQFcaNNHxCFk1Kfr78EiGKRXhQGNUe8QrBB3k_HHTa8EY',
+        serviceWorkerRegistration: registration || undefined,
+      })
+      if (token) await apiClient.post('/fcm/remove', { token }).catch(() => undefined)
+      await messaging.deleteToken()
+    } catch { /* A device without an FCM token is already unsubscribed. */ }
+  }
   const subscription = await registration?.pushManager.getSubscription()
-  if (!subscription) return
-
-  await apiClient.post('/push/unsubscribe', { endpoint: subscription.endpoint }).catch(() => undefined)
-  await subscription.unsubscribe()
+  if (subscription) {
+    await apiClient.post('/push/unsubscribe', { endpoint: subscription.endpoint }).catch(() => undefined)
+    await subscription.unsubscribe()
+  }
 }
 
 export async function isSubscribedToPush(): Promise<boolean> {
-  if (!pushSupported()) return false
-  const registration = await getServiceWorkerRegistration()
-  return Boolean(await registration?.pushManager.getSubscription())
+  if (!pushSupported() || Notification.permission !== 'granted' || !window.firebase) return false
+  try {
+    const registration = await getServiceWorkerRegistration()
+    const messaging = window.firebase.messaging()
+    const token = await messaging.getToken({
+      vapidKey: 'BA0shOEWfeMiVDlK8AqAEnqzuqMGkjInbS0DSKzEp7kQFcaNNHxCFk1Kfr78EiGKRXhQGNUe8QrBB3k_HHTa8EY',
+      serviceWorkerRegistration: registration || undefined,
+    })
+    return Boolean(token)
+  } catch { return false }
 }

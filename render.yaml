@@ -144,7 +144,7 @@ services:
         value: REPLACE_WITH_VAPID_PRIVATE_KEY
       # Google uses this contact string when a push endpoint misbehaves.
       - key: VAPID_SUBJECT
-        value: https://ijwi-ry--ukuri.web.app
+        value: https://www.radartimes.2bd.net
 
       # --- Gemini (admin AI story writer) ---
       # Paste the key from https://aistudio.google.com/apikey into the dashboard.

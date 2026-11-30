@@ -677,6 +677,11 @@ async function run() {
       source:result.source,trendResearch:result.trendResearch,globalNews:result.globalNews,
       researched:result.researched,categoriesChecked:result.categoriesChecked,categoriesAttempted:result.categoriesAttempted,categoriesAlreadyCovered:result.categoriesAlreadyCovered,categoriesMatched:result.categoriesMatched,
       drafted:result.drafted,published:result.published,duplicates:result.duplicates,held:result.held,
+      sourceReportsFound:result.sourceReportsFound,sourceDomainsFound:result.sourceDomainsFound,
+      fullTextReportsFound:result.fullTextReportsFound,corroboratingReportsFound:result.corroboratingReportsFound,
+      fullTextSources:result.fullTextSources,corroboratingSources:result.corroboratingSources,
+      geminiWritesAttempted:result.geminiWritesAttempted,geminiWritesSucceeded:result.geminiWritesSucceeded,
+      imageSearches:result.imageSearches,imagesVerified:result.imagesVerified,
       mediaAttached:result.mediaAttached,verified4kImages:result.verified4kImages,videosAttached:result.videosAttached,
       topicSearches:result.topicSearches,topicSearchArticles:result.topicSearchArticles,topicSearchErrors:result.topicSearchErrors.slice(0,10),notes:result.notes.slice(0,30)
     }
@@ -689,6 +694,12 @@ async function run() {
     categoriesAttempted: result.categoriesAttempted,
     topicSearches: result.topicSearches,
     topicSearchArticles: result.topicSearchArticles,
+    sourceReportsFound: result.sourceReportsFound,
+    fullTextReportsFound: result.fullTextReportsFound,
+    corroboratingReportsFound: result.corroboratingReportsFound,
+    geminiWritesAttempted: result.geminiWritesAttempted,
+    imageSearches: result.imageSearches,
+    imagesVerified: result.imagesVerified,
     notes: result.notes.slice(0, 30),
   }, ...(config.activityHistory || [])].slice(0, 30);
   await PlatformSetting.findOneAndUpdate({key:SETTING_KEY},{$set:{value:next,updatedAt:new Date()}},{upsert:true,new:true});

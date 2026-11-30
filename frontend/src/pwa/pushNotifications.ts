@@ -1,19 +1,9 @@
 import { apiClient } from '../services/apiClient'
 import { getServiceWorkerRegistration } from './serviceWorker'
 
+declare global { interface Window { firebase?: any } }
 
 
-// The key is also served by the API so a rotated VAPID pair does not require a
-// new frontend build.
-async function resolveVapidKey(): Promise<string> {
-  if (VAPID_PUBLIC_KEY) return VAPID_PUBLIC_KEY
-  try {
-    const response = await apiClient.get<{ publicKey: string | null }>('/push/public-key')
-    return response.data.data?.publicKey ?? ''
-  } catch {
-    return ''
-  }
-}
 
 export type PushState = 'unsupported' | 'unavailable' | 'granted' | 'denied' | 'default'
 
@@ -78,16 +68,6 @@ export function notificationPermission(): NotificationPermission | 'unsupported'
   return Notification.permission
 }
 
-function toUint8Array(base64Key: string): Uint8Array<ArrayBuffer> {
-  const padded = base64Key.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(base64Key.length / 4) * 4, '=')
-  const binary = atob(padded)
-  const bytes = new Uint8Array(new ArrayBuffer(binary.length))
-  for (let index = 0; index < binary.length; index += 1) {
-    bytes[index] = binary.charCodeAt(index)
-  }
-  return bytes
-}
-
 /**
  * Subscribes this device to news notifications. Call it from a user gesture;
  * both the permission prompt and the install banner are ignored otherwise.
@@ -124,13 +104,24 @@ export async function enablePushNotifications(): Promise<PushSubscription> {
 // miss the stories its owner follows. Re-posting the same endpoint on sign-in
 // links it to the account.
 export async function syncPushSubscription(): Promise<void> {
-  if (!pushSupported()) return
-  const registration = await getServiceWorkerRegistration()
-  const subscription = await registration?.pushManager.getSubscription()
-  if (!subscription) return
-  await apiClient
-    .post('/push/subscribe', { subscription: subscription.toJSON(), quiet: quietStoredLocally() })
-    .catch(() => undefined)
+  if (!pushSupported() || Notification.permission !== 'granted' || !window.firebase) return
+  try {
+    if (!window.firebase.apps.length) window.firebase.initializeApp({
+      apiKey: 'AIzaSyBI6-lIHmWvIofDW9XCQjg4BzLXu-gMwuM',
+      authDomain: 'ijwi-ry--ukuri.firebaseapp.com',
+      projectId: 'ijwi-ry--ukuri',
+      storageBucket: 'ijwi-ry--ukuri.firebasestorage.app',
+      messagingSenderId: '423361172120',
+      appId: '1:423361172120:web:edd7350421f2dd3c88b6ed',
+      measurementId: 'G-ZYZRQWS4NK',
+    })
+    const registration = await getServiceWorkerRegistration()
+    const token = await window.firebase.messaging().getToken({
+      vapidKey: 'BA0shOEWfeMiVDlK8AqAEnqzuqMGkjInbS0DSKzEp7kQFcaNNHxCFk1Kfr78EiGKRXhQGNUe8QrBB3k_HHTa8EY',
+      serviceWorkerRegistration: registration || undefined,
+    })
+    if (token) await apiClient.post('/fcm/token', { token, quiet: quietStoredLocally() })
+  } catch (error) { console.warn('Could not sync Firebase notification token:', error) }
 }
 
 export async function disablePushNotifications(): Promise<void> {

@@ -4,7 +4,7 @@ import { adminAPI } from '../../services/api'
 type PreviewArticle = { _id: string; title: string; summary: string; content: string; featuredImage?: string; status: string; slug?: string; sources?: Array<{ title?: string; organization?: string; url?: string }> }
 import { apiClient, serverMessage } from '../../services/apiClient'
 
-type Lead = { _id: string; title: string; englishTitle?: string; description?: string; englishDescription?: string; imageUrl?: string; link: string; sourceName: string; region: string; language?: string; publishedAt?: string | null; reviewStatus: string }
+type Lead = { _id: string; articleStatus?: string; title: string; englishTitle?: string; description?: string; englishDescription?: string; imageUrl?: string; link: string; sourceName: string; region: string; language?: string; publishedAt?: string | null; reviewStatus: string }
 type Status = { autoApproveEnabled?: boolean; configuredFeeds: number; worldNewsApiConfigured?: boolean; worldNewsApiLastSuccessAt?: string | null; worldNewsApiQuotaLeft?: string | null; worldNewsApiLastError?: string | null; totalLeads: number; unreviewed: number; verified: number; lastFetchedAt?: string | null }
 
 export default function AdminGlobalNewsPage() {
@@ -47,7 +47,7 @@ export default function AdminGlobalNewsPage() {
     setWorkingLead(item._id); setError(''); setNotice('')
     try {
       const response = await apiClient.post<any>(`/global-news/${item._id}/review`, { status: 'verified', note: 'Editor requested an AI-generated preview.' })
-      const article = response.data.data?.article
+      const article = response.data.article
       if (!article?._id) throw new Error('The AI did not return an article preview.')
       setPreview(article)
       setNotice('AI preview created. Review the headline, facts, source and image before publishing.')
@@ -65,6 +65,41 @@ export default function AdminGlobalNewsPage() {
       await load()
     } catch (err: any) { setError(err?.response?.data?.message || 'Publication was blocked. Check the featured image and required article fields.') }
     finally { setPublishing(false) }
+  }
+
+  // One-click publication for an individual fetched lead. The server first
+  // creates (or recovers) an original RADAR AI article; the normal article
+  // lifecycle then enforces its featured-image and required-field checks.
+  const publishLead = async (item: Lead) => {
+    if (workingLead || item.articleStatus === 'published') return
+    setWorkingLead(item._id); setError(''); setNotice('')
+    let generated: PreviewArticle | null = null
+    try {
+      const response = await apiClient.post<any>(`/global-news/${item._id}/review`, {
+        status: 'verified',
+        note: 'Editor selected Publish on this Global News lead. Generate an original RADAR article and publish immediately if it passes the publication checks.',
+      })
+      generated = response.data.article || null
+      if (!generated?._id) throw new Error('RADAR AI did not return an article.')
+      if (generated.status === 'published') {
+        setNotice('This Global News lead already has a published RADAR article.')
+        await load()
+        return
+      }
+      if (!generated.featuredImage) {
+        setPreview(generated)
+        setNotice('The AI article was created, but publication is blocked until it has a featured image.')
+        return
+      }
+      await adminAPI.updateArticleStatus(generated._id, 'published')
+      setNotice(`Published successfully: ${generated.title}`)
+      await load()
+    } catch (err: any) {
+      if (generated?._id) setPreview(generated)
+      setError(err?.response?.data?.message || err?.message || 'Could not publish this lead. The article may need an image or editorial corrections.')
+    } finally {
+      setWorkingLead('')
+    }
   }
 
   const refresh = async () => {
@@ -111,7 +146,7 @@ export default function AdminGlobalNewsPage() {
         {loading ? <div className="space-y-3 p-5">{[1,2,3].map((x) => <div key={x} className="h-20 animate-pulse rounded-lg bg-slate-100" />)}</div> : !items.length ? <div className="p-10 text-center text-sm text-slate-500">No leads are available in this queue yet. Refresh international news to fetch new leads.</div> : <ul className="divide-y divide-slate-100">{items.map((item) => <li key={item._id} className="flex min-w-0 flex-col gap-3 p-4 sm:p-5"><div className="min-w-0"><p className="text-xs font-bold uppercase tracking-wide text-blue-700">{item.sourceName} · {item.region} · {status?.autoApproveEnabled === false ? 'Awaiting approval' : 'Auto-approved for AI'} · Source language: {(item.language || 'unknown').toUpperCase()}</p><h3 className="mt-1 break-words font-semibold leading-snug text-slate-900">{item.englishTitle || item.title}</h3>{item.englishTitle && item.englishTitle !== item.title && <p className="mt-1 text-xs text-slate-400">Original: {item.title}</p>}
             {(item.englishDescription || item.description) && <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-slate-600">{item.englishDescription || item.description}</p>}
             {item.imageUrl && <img src={item.imageUrl} alt="" loading="lazy" referrerPolicy="no-referrer" className="mt-3 h-28 w-44 rounded-lg object-cover" />}
-            <div className="mt-3 flex flex-wrap items-center gap-3"><a href={item.link} target="_blank" rel="noopener noreferrer" className="break-all text-xs text-blue-700 underline">Open publisher source</a><button type="button" onClick={() => void createPreview(item)} disabled={Boolean(workingLead)} className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50"><Eye className="h-3.5 w-3.5" />{workingLead === item._id ? 'Generating preview…' : 'Create AI preview'}</button></div></div></li>)}</ul>}
+            <div className="mt-3 flex flex-wrap items-center gap-3"><a href={item.link} target="_blank" rel="noopener noreferrer" className="break-all text-xs text-blue-700 underline">Open publisher source</a>{item.articleStatus === 'published' ? <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700"><CheckCircle2 className="h-3.5 w-3.5" /> Published</span> : <><button type="button" onClick={() => void createPreview(item)} disabled={Boolean(workingLead)} className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50"><Eye className="h-3.5 w-3.5" />{workingLead === item._id ? 'Generating…' : 'Create AI preview'}</button><button type="button" onClick={() => void publishLead(item)} disabled={Boolean(workingLead)} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50"><Send className="h-3.5 w-3.5" />{workingLead === item._id ? 'Working…' : 'Publish'}</button></>}</div></div></li>)}</ul>}
       </section>
     </div>
   )

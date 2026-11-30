@@ -80,7 +80,10 @@ router.post('/automation/radar/run', async (req, res, next) => {
       actionCommit: String(req.headers['x-radar-action-commit'] || '').slice(0, 40) || null,
     };
     if (result.status === 'failed') return errorResponse(res, 500, result.error || 'RADAR automation failed.');
-    if (result.status === 'skipped') return successResponse(res, 200, 'RADAR automation pass was safely skipped', diagnostic);
+    if (result.status === 'skipped' && result.did?.skipped === true) {
+      return errorResponse(res, 409, 'RADAR Auto Manage did not run: ' + String(result.reason || 'check its configuration').slice(0, 240));
+    }
+    if (result.status === 'skipped') return successResponse(res, 200, 'RADAR automation pass was safely skipped because another pass is active', diagnostic);
     return successResponse(res, 200, 'RADAR AI scheduled pass finished', diagnostic);
   } catch (error) { next(error); }
 });

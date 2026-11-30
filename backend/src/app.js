@@ -35,6 +35,8 @@ const clientIp = require('./utils/clientIp');
 const env = require('./config/env');
 
 const app = express();
+// Render terminates TLS and forwards the original client address through one trusted proxy.
+app.set('trust proxy', 1);
 
 // CORS is checked before every route, including error responses and OPTIONS
 // preflights. Normalize configured URLs so a trailing slash, uppercase host,

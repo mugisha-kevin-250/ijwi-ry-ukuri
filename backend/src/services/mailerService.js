@@ -791,6 +791,8 @@ module.exports = {
   findByToken,
   sendConfirmation,
   sendPasswordResetCode,
+  // Backward-compatible name for existing callers and test doubles.
+  sendSignInCode: sendPasswordResetCode,
   announceByEmail,
   announceStory,
   alertLanguages,

@@ -107,6 +107,7 @@ const articleSchema = new mongoose.Schema({
   // the newsroom's own accountability, and `select: false` keeps a staffer's id
   // out of every public read the way it does for a source ruling.
   isBreaking: { type: Boolean, default: false },
+  isSpecialReport: { type: Boolean, default: false },
   breakingAt: Date,
   breakingBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', select: false },
   country: String,

@@ -204,6 +204,8 @@ export interface Article {
    * next to `breakingAt` - see utils/breakingStory for the clock.
    */
   isBreaking?: boolean
+  /** Featured by editors as a special report on the homepage. */
+  isSpecialReport?: boolean
   breakingAt?: string
   country?: string
   publishedAt?: string

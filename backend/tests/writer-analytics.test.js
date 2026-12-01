@@ -94,6 +94,11 @@ test('current earnings and the top story are read from real records', async () =
   const { user, token } = await makeWriter('live');
   const quiet = await makeArticle(user._id, { validViews: 3 });
   const winner = await makeArticle(user._id, { title: 'Crowd Pleaser', slug: 'crowd-pleaser', validViews: 5000, likes: 12 });
+  const viewedAt = new Date();
+  await ArticleView.collection.insertMany([
+    ...Array.from({ length: 3 }, () => ({ articleId: quiet._id, isValid: true, isSuspicious: false, viewedAt, createdAt: viewedAt, updatedAt: viewedAt })),
+    ...Array.from({ length: 5000 }, () => ({ articleId: winner._id, isValid: true, isSuspicious: false, viewedAt, createdAt: viewedAt, updatedAt: viewedAt })),
+  ]);
 
   const dashboard = await request(app).get('/api/writers/me/dashboard').set('Authorization', `Bearer ${token}`);
   const data = dashboard.body.data;
@@ -221,7 +226,12 @@ test('the dashboard quotes the rate the server is actually using', async () => {
   await PlatformSetting.create({ key: 'minimumPayout', value: 15000 });
 
   const { user, token } = await makeWriter('rate');
-  await makeArticle(user._id, { validViews: 1000 });
+  const article = await makeArticle(user._id, { validViews: 1000 });
+  const viewedAt = new Date();
+  await ArticleView.collection.insertMany(Array.from({ length: 1000 }, () => ({
+    articleId: article._id, isValid: true, isSuspicious: false,
+    viewedAt, createdAt: viewedAt, updatedAt: viewedAt,
+  })));
 
   const dashboard = await request(app).get('/api/writers/me/dashboard').set('Authorization', `Bearer ${token}`);
   const data = dashboard.body.data;

@@ -173,6 +173,7 @@ router.post('/articles', protect, requirePermission([PERMISSIONS.writeStories]),
     const story = {
       title: plainText(title, { maxLength: 200 }),
       summary: cleanText(summary, { maxLength: 600 }),
+      metaDescription: plainText(req.body.metaDescription || summary, { maxLength: 200 }),
       content: cleanText(content, { maxLength: 60000 }),
       featuredImage: safeMediaUrl(featuredImage),
       // A writer attaches the picture, so a writer states where it came from and
@@ -366,7 +367,7 @@ router.get('/articles/:id', protect, async (req, res, next) => {
 // body of this request. The photo lines are theirs: they attached the picture, so
 // they say who took it and what it shows.
 const WRITER_EDITABLE_FIELDS = [
-  'title', 'summary', 'content', 'category', 'featuredImage', 'tags', 'language',
+  'title', 'summary', 'metaDescription', 'content', 'category', 'featuredImage', 'tags', 'language',
   'imageCredit', 'imageCaption', 'imageSourceUrl'
 ];
 
@@ -380,6 +381,7 @@ const WRITER_EDITABLE_FIELDS = [
 const STORY_CLEANERS = {
   title: (value) => plainText(value, { maxLength: 200 }),
   summary: (value) => cleanText(value, { maxLength: 600 }),
+  metaDescription: (value) => plainText(value, { maxLength: 200 }),
   content: (value) => cleanText(value, { maxLength: 60000 }),
   featuredImage: (value) => safeMediaUrl(value),
   imageCredit: (value) => plainText(value, { maxLength: 160 }),

@@ -19,6 +19,7 @@ export default function WriterArticleEditorPage() {
   const [form, setForm] = useState({
     title: '',
     summary: '',
+    metaDescription: '',
     content: '',
     category: '',
     featuredImage: '',
@@ -77,6 +78,7 @@ export default function WriterArticleEditorPage() {
           setForm({
             title: article.title || '',
             summary: article.summary || '',
+            metaDescription: article.metaDescription || '',
             content: article.content || '',
             category: article.category?._id || article.category || '',
             featuredImage: article.featuredImage || '',
@@ -157,6 +159,7 @@ export default function WriterArticleEditorPage() {
       const payload = {
         title: form.title,
         summary: form.summary,
+        metaDescription: form.metaDescription.trim(),
         content: form.content,
         category: form.category,
         featuredImage: form.featuredImage,
@@ -262,6 +265,14 @@ export default function WriterArticleEditorPage() {
       <form onSubmit={handleSubmit} className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
         <input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder={t('writer.title')} className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" required />
         <textarea value={form.summary} onChange={(e) => setForm({ ...form, summary: e.target.value })} placeholder={t('writer.summary')} className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" rows={3} required />
+        <div className="rounded-xl border border-blue-100 bg-blue-50/60 p-4">
+          <div className="mb-2 flex items-center gap-2 text-sm font-bold text-blue-950"><Search className="h-4 w-4" /> Search engine preview</div>
+          <label className="block text-xs font-semibold text-slate-700" htmlFor="article-meta-description">SEO meta description</label>
+          <textarea id="article-meta-description" value={form.metaDescription} onChange={(event) => setForm((current: any) => ({ ...current, metaDescription: event.target.value }))} maxLength={200} rows={3} placeholder="Write a clear 140–160 character summary that explains this article to Google and readers." className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" />
+          <div className="mt-1 flex justify-between gap-2 text-[11px] text-slate-500"><span>Use the main topic naturally; avoid keyword stuffing.</span><span>{form.metaDescription.length}/200</span></div>
+          <p className="mt-2 text-xs font-semibold text-blue-900">{form.title || 'Your article title'}</p>
+          <p className="text-xs text-slate-600">{form.metaDescription || form.summary || 'Your search result description will appear here.'}</p>
+        </div>
         <textarea value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} placeholder={t('writer.content')} className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" rows={12} required />
         <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" required>
           <option value="">{t('writer.category')}</option>

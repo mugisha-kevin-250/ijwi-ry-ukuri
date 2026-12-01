@@ -11,6 +11,7 @@ const publisherArticleService = require('../services/publisherArticleService');
 const generateSlug = require('../utils/generateSlug');
 const { plainText, cleanText, cleanTags, safeMediaUrl } = require('../utils/textFields');
 const auditLog = require('../services/auditLogService');
+const articleWorkflow = require('../services/articleWorkflow');
 
 const router = express.Router();
 
@@ -55,6 +56,46 @@ router.get('/status', protect, requirePermission(PERMISSIONS.managePlatform), as
 
 router.post('/refresh', protect, requirePermission(PERMISSIONS.managePlatform), async (req, res, next) => {
   try { res.json({ success: true, result: await service.refresh() }); } catch (error) { next(error); }
+});
+
+// Publish a reviewed batch through the same article lifecycle used by the normal desk.
+// Each item is isolated: one blocked story does not prevent the other selected stories.
+router.post('/bulk-publish', protect, requirePermission(PERMISSIONS.managePlatform), async (req, res, next) => {
+  try {
+    const ids = Array.isArray(req.body?.articleIds) ? [...new Set(req.body.articleIds.map(String))] : [];
+    const categoryId = String(req.body?.categoryId || '');
+    if (!ids.length || ids.length > 30) return res.status(400).json({ success: false, message: 'Select between 1 and 30 generated articles.' });
+    if (!mongoose.isValidObjectId(categoryId)) return res.status(400).json({ success: false, message: 'Choose a valid destination category.' });
+    if (ids.some((id) => !mongoose.isValidObjectId(id))) return res.status(400).json({ success: false, message: 'One or more article IDs are invalid.' });
+    const category = await Category.findOne({ _id: categoryId, isActive: { $ne: false } });
+    if (!category) return res.status(404).json({ success: false, message: 'That category is not available.' });
+
+    const results = [];
+    for (const id of ids) {
+      try {
+        const article = await Article.findById(id);
+        if (!article) { results.push({ articleId: id, ok: false, reason: 'Article not found.' }); continue; }
+        if (article.status === 'published') { results.push({ articleId: id, ok: true, alreadyPublished: true, title: article.title }); continue; }
+        article.category = category._id;
+        await article.save();
+        let moved = { article };
+        if (article.status === 'pending_review') {
+          moved = await articleWorkflow.moveStory({ article, to: 'approved', by: req.user, note: 'Approved as part of Global News bulk publication.' });
+          if (moved.error) { results.push({ articleId: id, ok: false, reason: moved.error }); continue; }
+        } else if (!['approved', 'draft'].includes(article.status)) {
+          results.push({ articleId: id, ok: false, reason: 'This article is not in a publishable editorial state.' }); continue;
+        }
+        const published = await articleWorkflow.moveStory({ article: moved.article, to: 'published', by: req.user, note: 'Published from Global News desk in selected category.' });
+        if (published.error) { results.push({ articleId: id, ok: false, reason: published.error }); continue; }
+        results.push({ articleId: id, ok: true, title: published.article.title, category: category.name });
+      } catch (error) {
+        results.push({ articleId: id, ok: false, reason: String(error.message || 'Publication failed.').slice(0, 240) });
+      }
+    }
+    const succeeded = results.filter((item) => item.ok && !item.alreadyPublished).length;
+    await auditLog.recordSafely({ actor: req.user, action: 'global_news.bulk_published', entityType: 'global_news_batch', entityLabel: category.name, summary: `Global News bulk publish: ${succeeded}/${ids.length} published in ${category.name}`, details: { categoryId, articleIds: ids, results }, req });
+    return res.json({ success: results.some((item) => item.ok), message: `${succeeded} of ${ids.length} selected articles published.`, category: { _id: category._id, name: category.name, slug: category.slug }, results });
+  } catch (error) { next(error); }
 });
 
 router.put('/auto-approve', protect, requirePermission(PERMISSIONS.managePlatform), async (req, res, next) => {

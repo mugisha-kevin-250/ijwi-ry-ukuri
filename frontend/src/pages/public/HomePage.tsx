@@ -388,6 +388,8 @@ export default function HomePage() {
   // No fallback here: showing the trending list under"Popular" would claim
   // those were the most-read stories when the read actually failed.
   const popularStories = popular
+  const specialStories = latest.filter((article) => article.isBreaking || article.isSpecialReport).slice(0, 4)
+  const videoStories = latest.filter((article) => Boolean(article.videoEmbedUrl) || Boolean(article.media?.some((item) => item.kind === 'video' && item.embedUrl))).slice(0, 4)
 
   return (
     <div className="min-h-screen bg-[var(--color-bg)] text-[var(--color-text)]">
@@ -419,6 +421,20 @@ export default function HomePage() {
             ) : <p className="py-8 text-center text-sm text-slate-500">{t('home.emptyTrending')}</p>}
           </aside>
         </section>
+
+        {specialStories.length > 0 && (
+          <section className="rounded-2xl border border-red-100 bg-red-50/50 p-4 sm:p-5">
+            <SectionHeading title="Breaking news & special reports" href="/articles?sort=trending" />
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{specialStories.map((article) => <div key={article._id} className="relative"><span className="absolute left-2 top-2 z-10 rounded-full bg-red-600 px-2 py-1 text-[10px] font-extrabold uppercase tracking-wide text-white">{article.isBreaking ? "Breaking" : "Special report"}</span><StoryCard article={article} /></div>)}</div>
+          </section>
+        )}
+
+        {videoStories.length > 0 && (
+          <section>
+            <SectionHeading title="RADAR video" href="/articles?tag=video" />
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{videoStories.map((article) => <Link key={article._id} to={`/article/${article.slug}`} className="group overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm"><div className="relative"><ArticleImage article={article} className="aspect-video w-full object-cover" /><span className="absolute inset-0 flex items-center justify-center bg-slate-950/20 text-white"><span className="rounded-full border-2 border-white bg-black/40 p-3 text-lg">▶</span></span></div><div className="p-3"><h3 className="line-clamp-2 text-sm font-bold text-slate-900 group-hover:text-blue-800">{article.title}</h3><p className="mt-1 line-clamp-2 text-xs text-slate-500">{article.summary}</p></div></Link>)}</div>
+          </section>
+        )}
 
         <section>
           <SectionHeading title={t('home.latest')} href="/articles?sort=latest" />

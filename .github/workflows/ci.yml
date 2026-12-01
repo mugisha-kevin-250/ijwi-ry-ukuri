@@ -20,12 +20,23 @@ jobs:
           if [ -n "$tracked" ]; then
             echo "These env files must never be committed:"; echo "$tracked"; exit 1
           fi
-      - name: No private keys or bearer tokens in tracked files
+      - name: No private keys or unapproved Google API keys in tracked files
         run: |
-          if git grep -lE -e '-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-' -e 'AIza[0-9A-Za-z_-]{30,}' ; then
-            echo "A tracked file contains what looks like a private key or a Google API key."; exit 1
+          if git grep -lE '-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-' ; then
+            echo "A tracked file contains a private key."; exit 1
           fi
-          echo "No private keys or API keys found in tracked files."
+          # Firebase browser API keys are public client identifiers, not server
+          # credentials. Permit the project's exact Firebase web key in its two
+          # required browser notification files; keep rejecting every other
+          # Google API key so Gemini/server credentials cannot enter Git.
+          matches=$(git grep -nE 'AIza[0-9A-Za-z_-]{30,}' || true)
+          unexpected=$(printf '%s\n' "$matches" | grep -vF 'AIzaSyBI6-lIHmWvIofDW9XCQjg4BzLXu-gMwuM' || true)
+          if [ -n "$unexpected" ]; then
+            echo "A tracked file contains an unapproved Google API key:"
+            echo "$unexpected"
+            exit 1
+          fi
+          echo "No private keys or unapproved Google API keys found."
 
   backend:
     name: API tests

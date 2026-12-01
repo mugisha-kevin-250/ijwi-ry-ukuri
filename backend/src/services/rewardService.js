@@ -40,13 +40,23 @@ function getWeekBounds(date = new Date()) {
 }
 
 async function calculateWriterStatsForWeek(writerId, weekStart, weekEnd) {
-  const articles = await Article.find({ author: writerId, status: 'published' }).select('_id validViews likes commentsCount');
+  const articles = await Article.find({ author: writerId, status: 'published' }).select('_id likes commentsCount');
   const articleIds = articles.map((article) => article._id);
-
-  const totalValidViews = articles.reduce((sum, article) => sum + Number(article.validViews || 0), 0);
+  // Article.validViews is a lifetime counter and must never be paid again in
+  // every weekly run. The ledger counts only verified view events inside this
+  // exact Monday-to-Sunday window.
+  const weeklyViews = articleIds.length
+    ? await ArticleView.aggregate([
+        { $match: { articleId: { $in: articleIds }, isValid: true, isSuspicious: { $ne: true }, viewedAt: { $gte: weekStart, $lte: weekEnd } } },
+        { $group: { _id: '$articleId', validViews: { $sum: 1 } } },
+      ])
+    : [];
+  const viewsByArticle = new Map(weeklyViews.map((row) => [String(row._id), Number(row.validViews || 0)]));
+  const totalValidViews = weeklyViews.reduce((sum, row) => sum + Number(row.validViews || 0), 0);
   const totalLikes = articles.reduce((sum, article) => sum + Number(article.likes || 0), 0);
-
-  const topArticle = articles.sort((a, b) => (b.validViews || 0) - (a.validViews || 0))[0] || null;
+  const topArticle = articles
+    .map((article) => ({ id: article._id, views: viewsByArticle.get(String(article._id)) || 0 }))
+    .sort((a, b) => b.views - a.views)[0] || null;
   const { rewardRate } = await getRewardSettings();
   const calculatedReward = (totalValidViews / 1000) * rewardRate;
 
@@ -58,7 +68,7 @@ async function calculateWriterStatsForWeek(writerId, weekStart, weekEnd) {
     totalValidViews,
     totalLikes,
     totalComments: 0,
-    topArticle: topArticle?._id || null,
+    topArticle: topArticle?.views > 0 ? topArticle.id : null,
     calculatedReward,
     status: 'pending'
   };

@@ -454,6 +454,26 @@ router.put('/articles/:id/status', requirePermission([PERMISSIONS.review]), asyn
   }
 });
 
+router.put('/articles/:id/seo', requirePermission([PERMISSIONS.manageSeo]), async (req, res, next) => {
+  try {
+    const article = await Article.findById(req.params.id);
+    if (!article) return errorResponse(res, 404, 'Article not found');
+    const description = plainText(req.body?.metaDescription || '', { maxLength: 200 });
+    if (req.body?.metaDescription !== undefined && !description) {
+      return errorResponse(res, 400, 'Write a useful search description or leave the field empty to use the article summary.');
+    }
+    article.metaDescription = description;
+    await article.save();
+    await auditLog.recordSafely({
+      actor: req.user, action: 'article.seo_updated', entityType: 'article',
+      entityId: article._id, entityLabel: article.title,
+      summary: 'Article search description updated',
+      details: { metaDescription: description }, req,
+    });
+    return successResponse(res, 200, 'Article SEO updated', { article: { _id: article._id, metaDescription: article.metaDescription } });
+  } catch (error) { next(error); }
+});
+
 router.delete('/articles/:id', requirePermission([PERMISSIONS.managePlatform]), async (req, res, next) => {
   try {
     const article = await Article.findByIdAndDelete(req.params.id);

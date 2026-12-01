@@ -114,6 +114,8 @@ export async function enablePushNotifications(): Promise<PushSubscription> {
         badge: '/icons/icon-192x192.png',
         data: { url: payload?.data?.url || '/' },
         tag: payload?.data?.tag || 'radar-news',
+        silent: payload?.data?.silent === 'true' || payload?.notification?.silent === true,
+        renotify: false,
       })
     })
     foregroundListenerAttached = true

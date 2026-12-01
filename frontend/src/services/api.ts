@@ -639,6 +639,9 @@ export const editorAPI = {
   setBreaking: (id: string, on: boolean) =>
     apiClient.put<{ article: Article; breaking: number }>(`/editor/articles/${id}/breaking`, { on }),
 
+  setSpecialReport: (id: string, on: boolean) =>
+    apiClient.put<{ article: Article }>(`/editor/articles/${id}/special-report`, { on }),
+
   /**
    * The desk's ruling on one source, with the reason kept internal: a reader
    * gets the status, never the note or the name of whoever ruled.

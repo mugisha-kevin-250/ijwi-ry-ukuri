@@ -17,15 +17,24 @@ export default function AdminGlobalNewsPage() {
   const [preview, setPreview] = useState<PreviewArticle | null>(null)
   const [workingLead, setWorkingLead] = useState('')
   const [publishing, setPublishing] = useState(false)
+  const [categories, setCategories] = useState<Array<{ _id: string; name: string; isActive: boolean; parent: string | null }>>([])
+  const [publishCategory, setPublishCategory] = useState('')
+  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const [bulkBusy, setBulkBusy] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true); setError('')
     try {
       const s = await apiClient.get<any>('/global-news/status')
       const nextStatus = s.data as unknown as Status
-      const list = await apiClient.get<any>('/global-news/queue', { page: 1, limit: 50, status: nextStatus.autoApproveEnabled === false ? 'unreviewed' : 'verified' })
+      const [list, sections] = await Promise.all([
+        apiClient.get<any>('/global-news/queue', { page: 1, limit: 50, status: nextStatus.autoApproveEnabled === false ? 'unreviewed' : 'verified' }),
+        adminAPI.getSections(),
+      ])
       setStatus(nextStatus)
       setItems((list.data as any).items || [])
+      setCategories(sections.filter((section) => section.isActive).map((section) => ({ _id: section._id, name: section.name, isActive: section.isActive, parent: section.parent })))
+      setSelectedIds((current) => current.filter((id) => ((list.data as any).items || []).some((item: Lead) => item._id === id)))
     } catch (err) { setError(serverMessage(err, 'Could not load the global news desk.')) }
     finally { setLoading(false) }
   }, [])
@@ -57,10 +66,13 @@ export default function AdminGlobalNewsPage() {
 
   const publishPreview = async () => {
     if (!preview?._id || publishing) return
+    if (!publishCategory) { setError('Choose the category where this story should appear.'); return }
     setPublishing(true); setError('')
     try {
-      await adminAPI.updateArticleStatus(preview._id, 'published')
-      setNotice('The article is now published and visible to readers.')
+      const response = await apiClient.post<any>('/global-news/bulk-publish', { articleIds: [preview._id], categoryId: publishCategory })
+      const result = (response.data as any).results?.[0]
+      if (!result?.ok) throw new Error(result?.reason || 'The article could not be published.')
+      setNotice('The article is published in ' + (categories.find((category) => category._id === publishCategory)?.name || 'the selected category') + '.')
       setPreview(null)
       await load()
     } catch (err: any) { setError(err?.response?.data?.message || 'Publication was blocked. Check the featured image and required article fields.') }
@@ -72,6 +84,7 @@ export default function AdminGlobalNewsPage() {
   // lifecycle then enforces its featured-image and required-field checks.
   const publishLead = async (item: Lead) => {
     if (workingLead || item.articleStatus === 'published') return
+    if (!publishCategory) { setError('Choose the category where this story should appear.'); return }
     setWorkingLead(item._id); setError(''); setNotice('')
     let generated: PreviewArticle | null = null
     try {
@@ -91,8 +104,10 @@ export default function AdminGlobalNewsPage() {
         setNotice('The AI article was created, but publication is blocked until it has a featured image.')
         return
       }
-      await adminAPI.updateArticleStatus(generated._id, 'published')
-      setNotice(`Published successfully: ${generated.title}`)
+      const published = await apiClient.post<any>('/global-news/bulk-publish', { articleIds: [generated._id], categoryId: publishCategory })
+      const result = (published.data as any).results?.[0]
+      if (!result?.ok) throw new Error(result?.reason || 'Publication was blocked.')
+      setNotice('Published in ' + (categories.find((category) => category._id === publishCategory)?.name || 'the selected category') + ': ' + generated.title)
       await load()
     } catch (err: any) {
       if (generated?._id) setPreview(generated)
@@ -100,6 +115,39 @@ export default function AdminGlobalNewsPage() {
     } finally {
       setWorkingLead('')
     }
+  }
+
+  const toggleSelected = (id: string, checked: boolean) => setSelectedIds((current) => checked ? [...new Set([...current, id])] : current.filter((value) => value !== id))
+
+  const publishSelected = async () => {
+    if (bulkBusy || !selectedIds.length) return
+    if (!publishCategory) { setError('Choose a destination category before bulk publishing.'); return }
+    setBulkBusy(true); setError(''); setNotice('')
+    const articleIds: string[] = []
+    const failures: string[] = []
+    try {
+      for (const id of selectedIds) {
+        const lead = items.find((item) => item._id === id)
+        if (!lead || lead.articleStatus === 'published') continue
+        try {
+          const response = await apiClient.post<any>('/global-news/' + id + '/review', { status: 'verified', note: 'Selected for category-aware bulk publication by the Global News editor.' })
+          const article = (response.data as any).article
+          if (!article?._id) throw new Error('RADAR AI did not return an article.')
+          articleIds.push(article._id)
+        } catch (error: any) { failures.push((lead.englishTitle || lead.title || id) + ': ' + (error?.response?.data?.message || error?.message || 'Draft generation failed')) }
+      }
+      if (articleIds.length) {
+        const response = await apiClient.post<any>('/global-news/bulk-publish', { articleIds, categoryId: publishCategory })
+        const results = (response.data as any).results || []
+        const publishedCount = results.filter((item: any) => item.ok && !item.alreadyPublished).length
+        failures.push(...results.filter((item: any) => !item.ok).map((item: any) => (item.title || item.articleId) + ': ' + item.reason))
+        setNotice(publishedCount + ' of ' + selectedIds.length + ' selected leads published in ' + (categories.find((category) => category._id === publishCategory)?.name || 'the selected category') + '.')
+      } else setNotice('No selected leads produced a publishable RADAR article.')
+      if (failures.length) setError(failures.slice(0, 5).join(' · '))
+      setSelectedIds([])
+      await load()
+    } catch (error: any) { setError(error?.response?.data?.message || error?.message || 'Bulk publication failed.') }
+    finally { setBulkBusy(false) }
   }
 
   const refresh = async () => {
@@ -142,11 +190,13 @@ export default function AdminGlobalNewsPage() {
       {status?.worldNewsApiConfigured && status.worldNewsApiLastError && <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">World News API reported: <strong>{status.worldNewsApiLastError}</strong>. Check the backend service logs and API quota/key configuration.</div>}
       {status?.worldNewsApiConfigured && <p className="text-xs text-slate-500">World News API last successful sync: {status.worldNewsApiLastSuccessAt ? new Date(status.worldNewsApiLastSuccessAt).toLocaleString() : 'Not yet synced'}{status.worldNewsApiQuotaLeft ? ` · Quota remaining: ${status.worldNewsApiQuotaLeft}` : ''}</p>}
       <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-4 sm:px-5"><div><h2 className="font-bold text-slate-900">Publish selected leads</h2><p className="mt-1 text-xs text-slate-500">Choose a destination category, select multiple leads, and publish original RADAR articles together.</p></div><div className="flex flex-wrap items-center gap-2"><select aria-label="Destination category" value={publishCategory} onChange={(event) => setPublishCategory(event.target.value)} className="min-h-10 rounded-lg border border-slate-200 bg-white px-3 text-sm"><option value="">Choose category…</option>{categories.filter((category) => !category.parent).map((category) => <option key={category._id} value={category._id}>{category.name}</option>)}</select><button type="button" onClick={() => void publishSelected()} disabled={bulkBusy || !selectedIds.length || !publishCategory} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50"><Send className="h-4 w-4" />{bulkBusy ? 'Publishing…' : 'Publish selected (' + selectedIds.length + ')'}</button></div></div>
+        <div className="flex items-center gap-2 border-b border-slate-100 px-4 py-2 text-xs"><input type="checkbox" aria-label="Select all visible leads" checked={items.filter((item) => item.articleStatus !== 'published').length > 0 && items.filter((item) => item.articleStatus !== 'published').every((item) => selectedIds.includes(item._id))} onChange={(event) => setSelectedIds(event.target.checked ? items.filter((item) => item.articleStatus !== 'published').map((item) => item._id) : [])} /><span className="font-semibold text-slate-600">Select all unpublished leads on this page</span></div>
         <div className="border-b border-slate-100 px-4 py-4 sm:px-5"><h2 className="font-bold text-slate-900">{status?.autoApproveEnabled === false ? 'Leads awaiting approval' : 'Auto-approved international leads'}</h2><p className="mt-1 text-xs text-slate-500">When enabled, fetched leads enter the AI research queue automatically. This is not article publication: RADAR Auto Manage still checks independent sources, article quality and featured images before it can publish original reporting. Rejected leads are not automatically approved again.</p></div>
-        {loading ? <div className="space-y-3 p-5">{[1,2,3].map((x) => <div key={x} className="h-20 animate-pulse rounded-lg bg-slate-100" />)}</div> : !items.length ? <div className="p-10 text-center text-sm text-slate-500">No leads are available in this queue yet. Refresh international news to fetch new leads.</div> : <ul className="divide-y divide-slate-100">{items.map((item) => <li key={item._id} className="flex min-w-0 flex-col gap-3 p-4 sm:p-5"><div className="min-w-0"><p className="text-xs font-bold uppercase tracking-wide text-blue-700">{item.sourceName} · {item.region} · {status?.autoApproveEnabled === false ? 'Awaiting approval' : 'Auto-approved for AI'} · Source language: {(item.language || 'unknown').toUpperCase()}</p><h3 className="mt-1 break-words font-semibold leading-snug text-slate-900">{item.englishTitle || item.title}</h3>{item.englishTitle && item.englishTitle !== item.title && <p className="mt-1 text-xs text-slate-400">Original: {item.title}</p>}
+        {loading ? <div className="space-y-3 p-5">{[1,2,3].map((x) => <div key={x} className="h-20 animate-pulse rounded-lg bg-slate-100" />)}</div> : !items.length ? <div className="p-10 text-center text-sm text-slate-500">No leads are available in this queue yet. Refresh international news to fetch new leads.</div> : <ul className="divide-y divide-slate-100">{items.map((item) => <li key={item._id} className="flex min-w-0 flex-col gap-3 p-4 sm:p-5"><div className="flex items-start gap-3"><input type="checkbox" aria-label={"Select " + item.title} checked={selectedIds.includes(item._id)} disabled={item.articleStatus === 'published' || bulkBusy} onChange={(event) => toggleSelected(item._id, event.target.checked)} className="mt-1 h-4 w-4 rounded border-slate-300 text-blue-600" /><div className="min-w-0 flex-1"><p className="text-xs font-bold uppercase tracking-wide text-blue-700">{item.sourceName} · {item.region} · {status?.autoApproveEnabled === false ? 'Awaiting approval' : 'Auto-approved for AI'} · Source language: {(item.language || 'unknown').toUpperCase()}</p><h3 className="mt-1 break-words font-semibold leading-snug text-slate-900">{item.englishTitle || item.title}</h3>{item.englishTitle && item.englishTitle !== item.title && <p className="mt-1 text-xs text-slate-400">Original: {item.title}</p>}
             {(item.englishDescription || item.description) && <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-slate-600">{item.englishDescription || item.description}</p>}
             {item.imageUrl && <img src={item.imageUrl} alt="" loading="lazy" referrerPolicy="no-referrer" className="mt-3 h-28 w-44 rounded-lg object-cover" />}
-            <div className="mt-3 flex flex-wrap items-center gap-3"><a href={item.link} target="_blank" rel="noopener noreferrer" className="break-all text-xs text-blue-700 underline">Open publisher source</a>{item.articleStatus === 'published' ? <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700"><CheckCircle2 className="h-3.5 w-3.5" /> Published</span> : <><button type="button" onClick={() => void createPreview(item)} disabled={Boolean(workingLead)} className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50"><Eye className="h-3.5 w-3.5" />{workingLead === item._id ? 'Generating…' : 'Create AI preview'}</button><button type="button" onClick={() => void publishLead(item)} disabled={Boolean(workingLead)} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50"><Send className="h-3.5 w-3.5" />{workingLead === item._id ? 'Working…' : 'Publish'}</button></>}</div></div></li>)}</ul>}
+            <div className="mt-3 flex flex-wrap items-center gap-3"><a href={item.link} target="_blank" rel="noopener noreferrer" className="break-all text-xs text-blue-700 underline">Open publisher source</a>{item.articleStatus === 'published' ? <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700"><CheckCircle2 className="h-3.5 w-3.5" /> Published</span> : <><button type="button" onClick={() => void createPreview(item)} disabled={Boolean(workingLead)} className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50"><Eye className="h-3.5 w-3.5" />{workingLead === item._id ? 'Generating…' : 'Create AI preview'}</button><button type="button" onClick={() => void publishLead(item)} disabled={Boolean(workingLead)} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50"><Send className="h-3.5 w-3.5" />{workingLead === item._id ? 'Working…' : 'Publish'}</button></>}</div></div></div></li>)}</ul>}
       </section>
     </div>
   )

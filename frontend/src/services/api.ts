@@ -1242,6 +1242,9 @@ export const adminAPI = {
   updateArticleStatus: (id: string, status: string) =>
     apiClient.put(`/admin/articles/${id}/status`, { status }),
 
+  updateArticleSeo: (id: string, metaDescription: string) =>
+    apiClient.put(`/admin/articles/${id}/seo`, { metaDescription }),
+
   deleteArticle: (id: string) =>
     apiClient.delete(`/admin/articles/${id}`),
 

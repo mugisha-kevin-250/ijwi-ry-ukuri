@@ -48,6 +48,9 @@ export default function AdminArticlesPage() {
   const [error, setError] = useState('')
   const [actionError, setActionError] = useState('')
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [seoArticle, setSeoArticle] = useState<Article | null>(null)
+  const [seoDescription, setSeoDescription] = useState('')
+  const [seoBusy, setSeoBusy] = useState(false)
 
   const [page, setPage] = useState(1)
   const [sort, setSort] = useState('views')
@@ -101,6 +104,18 @@ export default function AdminArticlesPage() {
     } finally {
       setBusyId(null)
     }
+  }
+
+  const saveSeo = async () => {
+    if (!seoArticle || seoBusy) return
+    setSeoBusy(true); setActionError('')
+    try {
+      await adminAPI.updateArticleSeo(seoArticle._id, seoDescription.trim())
+      setSeoArticle(null)
+      await loadArticles()
+    } catch (err: any) {
+      setActionError(err?.response?.data?.message || 'The SEO description could not be saved.')
+    } finally { setSeoBusy(false) }
   }
 
   const removeArticle = async (id: string) => {
@@ -218,6 +233,7 @@ export default function AdminArticlesPage() {
                         >
                           {STATUS_OPTIONS.filter((option) => option.value).map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                         </select>
+                        <button type="button" onClick={() => { setSeoArticle(article); setSeoDescription(article.metaDescription || article.summary || '') }} className="inline-flex items-center gap-1 rounded-lg bg-blue-50 px-2.5 py-1.5 text-xs font-bold text-blue-700 transition hover:bg-blue-100"><Search className="h-3.5 w-3.5" />SEO</button>
                         <button
                           type="button"
                           disabled={busyId === article._id}
@@ -235,6 +251,19 @@ export default function AdminArticlesPage() {
           </div>
         )}
       </div>
+
+      {seoArticle && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true" aria-labelledby="admin-seo-title">
+          <section className="w-full max-w-xl rounded-2xl bg-white p-5 shadow-2xl">
+            <div className="flex items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-wide text-blue-700">Search visibility</p><h2 id="admin-seo-title" className="mt-1 text-lg font-extrabold text-slate-900">Manage article SEO</h2><p className="mt-1 text-sm text-slate-500">{seoArticle.title}</p></div><button type="button" onClick={() => setSeoArticle(null)} className="rounded-lg px-3 py-1 text-sm font-bold text-slate-500 hover:bg-slate-100">Close</button></div>
+            <label htmlFor="admin-seo-description" className="mt-5 block text-sm font-semibold text-slate-700">Meta description</label>
+            <textarea id="admin-seo-description" value={seoDescription} onChange={(event) => setSeoDescription(event.target.value)} maxLength={200} rows={4} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" placeholder="Write a clear summary for Google search results." />
+            <div className="mt-1 flex justify-between text-xs text-slate-500"><span>Use the article's main topic naturally. Google may choose another snippet.</span><span>{seoDescription.length}/200</span></div>
+            <div className="mt-3 rounded-lg bg-slate-50 p-3"><p className="text-sm font-semibold text-blue-800">{seoArticle.title}</p><p className="mt-1 text-xs text-slate-600">{seoDescription || seoArticle.summary}</p></div>
+            <div className="mt-5 flex justify-end gap-2"><button type="button" onClick={() => setSeoArticle(null)} className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700">Cancel</button><button type="button" onClick={() => void saveSeo()} disabled={seoBusy} className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{seoBusy ? 'Saving…' : 'Save SEO'}</button></div>
+          </section>
+        </div>
+      )}
 
       {!loading && total > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-slate-600">

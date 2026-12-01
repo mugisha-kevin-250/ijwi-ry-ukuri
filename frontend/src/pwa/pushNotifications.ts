@@ -115,7 +115,6 @@ export async function enablePushNotifications(): Promise<PushSubscription> {
         data: { url: payload?.data?.url || '/' },
         tag: payload?.data?.tag || 'radar-news',
         silent: payload?.data?.silent === 'true' || payload?.notification?.silent === true,
-        renotify: false,
       })
     })
     foregroundListenerAttached = true

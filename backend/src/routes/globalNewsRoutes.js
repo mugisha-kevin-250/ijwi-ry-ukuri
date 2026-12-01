@@ -85,10 +85,6 @@ router.post('/bulk-publish', protect, requirePermission(PERMISSIONS.managePlatfo
         } else if (!['approved', 'draft'].includes(article.status)) {
           results.push({ articleId: id, ok: false, reason: 'This article is not in a publishable editorial state.' }); continue;
         }
-        if (moved.article.status === 'draft') {
-          moved = await articleWorkflow.moveStory({ article: moved.article, to: 'approved', by: req.user, note: 'Approved as part of Global News bulk publication.' });
-          if (moved.error) { results.push({ articleId: id, ok: false, reason: moved.error }); continue; }
-        }
         const published = await articleWorkflow.moveStory({ article: moved.article, to: 'published', by: req.user, note: 'Published from Global News desk in selected category.' });
         if (published.error) { results.push({ articleId: id, ok: false, reason: published.error }); continue; }
         results.push({ articleId: id, ok: true, title: published.article.title, category: category.name });

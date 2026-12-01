@@ -300,7 +300,7 @@ export default function ArticleDetailPage() {
   }
 
   return (
-    <div className="mx-auto max-w-4xl px-4 pt-6 sm:px-6 lg:grid lg:max-w-6xl lg:grid-cols-[minmax(0,270px)_minmax(0,1fr)] lg:items-start lg:gap-10">
+    <div className="mx-auto max-w-4xl px-4 pt-6 sm:px-6 lg:grid lg:max-w-6xl lg:grid-cols-[minmax(0,1fr)_minmax(0,270px)] lg:items-start lg:gap-10">
       <article className="space-y-8 lg:col-start-2 lg:row-start-1">
       <nav aria-label={t('articles.breadcrumb')} className="text-sm text-gray-500 dark:text-gray-400">
         <ol className="flex flex-wrap items-center gap-1.5">
@@ -668,7 +668,7 @@ export default function ArticleDetailPage() {
       {/* On a big screen the follow-up stories sit beside the text; on a phone
           they land under the comments once the reader is done. */}
       {relatedArticles.length > 0 && (
-        <aside className="mt-10 space-y-4 lg:col-start-1 lg:row-start-1 lg:mt-0">
+        <aside className="mt-10 space-y-4 lg:col-start-2 lg:row-start-1 lg:mt-0">
           <h2 className="text-xl font-bold text-gray-900 dark:text-white">{t('articles.related')}</h2>
           <ArticleList articles={relatedArticles} variant="list" />
           <AdSlot name="articleSidebar" className="pt-2" />

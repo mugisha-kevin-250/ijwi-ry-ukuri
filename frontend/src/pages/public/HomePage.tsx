@@ -388,7 +388,7 @@ export default function HomePage() {
   // No fallback here: showing the trending list under"Popular" would claim
   // those were the most-read stories when the read actually failed.
   const popularStories = popular
-  const specialStories = latest.filter((article) => article.isBreaking).slice(0, 4)
+  const specialStories = latest.filter((article) => article.isBreaking || article.isSpecialReport).slice(0, 4)
   const videoStories = latest.filter((article) => Boolean(article.videoEmbedUrl) || Boolean(article.media?.some((item) => item.kind === 'video' && item.embedUrl))).slice(0, 4)
 
   return (
@@ -425,7 +425,7 @@ export default function HomePage() {
         {specialStories.length > 0 && (
           <section className="rounded-2xl border border-red-100 bg-red-50/50 p-4 sm:p-5">
             <SectionHeading title="Breaking news & special reports" href="/articles?sort=trending" />
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{specialStories.map((article) => <div key={article._id} className="relative"><span className="absolute left-2 top-2 z-10 rounded-full bg-red-600 px-2 py-1 text-[10px] font-extrabold uppercase tracking-wide text-white">Breaking</span><StoryCard article={article} /></div>)}</div>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{specialStories.map((article) => <div key={article._id} className="relative"><span className="absolute left-2 top-2 z-10 rounded-full bg-red-600 px-2 py-1 text-[10px] font-extrabold uppercase tracking-wide text-white">{article.isBreaking ? "Breaking" : "Special report"}</span><StoryCard article={article} /></div>)}</div>
           </section>
         )}
 

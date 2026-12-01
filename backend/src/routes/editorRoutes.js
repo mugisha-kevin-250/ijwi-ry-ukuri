@@ -272,6 +272,23 @@ router.put('/articles/:id/disclosure', requirePermission([PERMISSIONS.correct]),
  * and the clock live in utils/breakingNews so the scheduler and this route
  * cannot drift apart on how long yesterday's emergency is allowed to last.
  */
+router.put('/articles/:id/special-report', requirePermission([PERMISSIONS.correct, PERMISSIONS.publish]), async (req, res, next) => {
+  try {
+    const article = await Article.findById(req.params.id);
+    if (!article) return errorResponse(res, 404, 'Article not found');
+    article.isSpecialReport = req.body?.on === true || req.body?.on === 'true';
+    article.updatedAt = new Date();
+    await article.save();
+    await auditLog.recordSafely({
+      actor: req.user, action: article.isSpecialReport ? 'article.special_report_enabled' : 'article.special_report_disabled',
+      entityType: 'article', entityId: article._id, entityLabel: article.title,
+      summary: article.isSpecialReport ? 'Special report featured on homepage' : 'Special report removed from homepage',
+      details: { isSpecialReport: article.isSpecialReport }, req,
+    });
+    return successResponse(res, 200, article.isSpecialReport ? 'Special report featured on homepage' : 'Special report removed from homepage', { article });
+  } catch (error) { next(error); }
+});
+
 router.put('/articles/:id/breaking', requirePermission([PERMISSIONS.correct, PERMISSIONS.publish]), async (req, res, next) => {
   try {
     const article = await Article.findById(req.params.id);

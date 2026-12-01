@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ChevronLeft, ChevronRight, ExternalLink, RefreshCw, Search, Trash2, FileText } from 'lucide-react'
-import { adminAPI } from '../../services/api'
+import { adminAPI, editorAPI } from '../../services/api'
 import type { PagedResult } from '../../services/api'
 import type { Article } from '../../types'
 
@@ -104,6 +104,17 @@ export default function AdminArticlesPage() {
     } finally {
       setBusyId(null)
     }
+  }
+
+  const toggleHomepageFlag = async (article: Article, flag: 'breaking' | 'special') => {
+    setBusyId(article._id); setActionError('')
+    try {
+      if (flag === 'breaking') await editorAPI.setBreaking(article._id, !article.isBreaking)
+      else await editorAPI.setSpecialReport(article._id, !article.isSpecialReport)
+      await loadArticles()
+    } catch (err: any) {
+      setActionError(err?.response?.data?.message || 'The homepage feature could not be changed.')
+    } finally { setBusyId(null) }
   }
 
   const saveSeo = async () => {
@@ -234,6 +245,8 @@ export default function AdminArticlesPage() {
                           {STATUS_OPTIONS.filter((option) => option.value).map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                         </select>
                         <button type="button" onClick={() => { setSeoArticle(article); setSeoDescription(article.metaDescription || article.summary || '') }} className="inline-flex items-center gap-1 rounded-lg bg-blue-50 px-2.5 py-1.5 text-xs font-bold text-blue-700 transition hover:bg-blue-100"><Search className="h-3.5 w-3.5" />SEO</button>
+                        <button type="button" disabled={busyId === article._id} onClick={() => void toggleHomepageFlag(article, 'breaking')} className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${article.isBreaking ? 'bg-red-600 text-white' : 'bg-red-50 text-red-700 hover:bg-red-100'}`}>{article.isBreaking ? 'Emergency on' : 'Emergency'}</button>
+                        <button type="button" disabled={busyId === article._id} onClick={() => void toggleHomepageFlag(article, 'special')} className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${article.isSpecialReport ? 'bg-violet-600 text-white' : 'bg-violet-50 text-violet-700 hover:bg-violet-100'}`}>{article.isSpecialReport ? 'Special report on' : 'Special report'}</button>
                         <button
                           type="button"
                           disabled={busyId === article._id}

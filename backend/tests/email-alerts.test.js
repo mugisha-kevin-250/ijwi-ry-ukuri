@@ -247,15 +247,15 @@ test('the recovery mail is a formatted document with the code set apart', async 
 
   const message = outbox[outbox.length - 1];
   assert.equal(message.to, 'recovery@example.com');
-  assert.equal(message.subject, 'Your RADAR sign-in code');
+  assert.equal(message.subject, 'Reset your RADAR password');
 
   // The plain text part leads with the number - it is the line an inbox prints
   // before the mail is opened, and the whole message on a client that refuses HTML.
-  assert.match(message.text, /^Your RADAR sign-in code is \d{6}$/m);
-  const code = message.text.match(/code is (\d{6})/)[1];
+  assert.match(message.text, /^Your RADAR password reset code is \d{6}$/m);
+  const code = message.text.match(/reset code is (\d{6})/)[1];
 
   assert.ok(message.html.startsWith('<!DOCTYPE html>'), 'a real document, not a loose fragment');
-  assert.match(message.html, /Your RADAR sign-in code is \d{6}<\/div>/, 'the preview line carries the code too');
+  assert.match(message.html, /Your RADAR password reset code is \d{6}<\/div>/, 'the preview line carries the code too');
   assert.match(message.html, /Consolas,Menlo,monospace/, 'and the code itself sits in a box of its own');
   assert.ok(message.html.includes(`>${code}</div>`), 'the boxed number is the one the account is waiting for');
   assert.match(message.html, /expires in 10 minutes/);

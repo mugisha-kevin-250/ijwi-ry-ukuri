@@ -220,6 +220,8 @@ function renderPrerenderedArticle(article, shell) {
     mainEntityOfPage: { '@type': 'WebPage', '@id': canonical },
     headline: article.title,
     description: description || undefined,
+    articleBody: paragraphs.join('\n\n'),
+    wordCount: paragraphs.join(' ').split(/\s+/).filter(Boolean).length,
     image: [image],
     datePublished: published || undefined,
     dateModified: modified || undefined,

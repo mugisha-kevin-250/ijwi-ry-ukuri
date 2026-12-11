@@ -190,8 +190,8 @@ export default function DashboardPage({ kind }: { kind: DashboardKind }) {
                   </div>
                 ))}
           </div>
-          <Link to={isAdmin ? '/articles' : '#my-articles'} className="mt-5 inline-flex items-center gap-1 text-sm font-bold text-blue-700 hover:text-blue-900">
-            {isAdmin ? 'Review newsroom' : 'View your stories'}<ArrowRight className="h-4 w-4" />
+          <Link to={isAdmin ? '/mugishaimekevin/articles' : '#my-articles'} className="mt-5 inline-flex items-center gap-1 text-sm font-bold text-blue-700 hover:text-blue-900">
+            {isAdmin ? 'Open editorial desk' : 'View your stories'}<ArrowRight className="h-4 w-4" />
           </Link>
         </article>
       </section>
@@ -199,7 +199,7 @@ export default function DashboardPage({ kind }: { kind: DashboardKind }) {
       <section id="my-articles" className="rounded-xl border border-slate-200 bg-white shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
           <div><h2 className="font-bold text-slate-900">{isAdmin ? 'Top stories' : 'Your recent stories'}</h2><p className="mt-1 text-xs text-slate-500">{isAdmin ? 'Stories with the highest current reach' : 'Your latest submissions and their review status'}</p></div>
-          <Link to="/articles" className="text-sm font-bold text-blue-700 hover:text-blue-900">Browse articles</Link>
+          <Link to={isAdmin ? '/mugishaimekevin/articles' : '/articles'} className="text-sm font-bold text-blue-700 hover:text-blue-900">{isAdmin ? 'Manage stories' : 'Browse articles'}</Link>
         </div>
         {loading ? <div className="space-y-3 p-5">{[1, 2, 3].map((item) => <div key={item} className="h-12 animate-pulse rounded bg-slate-100" />)}</div> : articles.length ? (
           <div className="divide-y divide-slate-100">

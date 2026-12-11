@@ -17,6 +17,7 @@ import type { Article, Category } from '../../types'
 import { newsletterAPI, publicAPI, type TopWriter } from '../../services/api'
 import { useI18n } from '../../context/I18nContext'
 import NewsBanner from '../../components/news/NewsBanner'
+import LatestUpdatesNotice from '../../components/news/LatestUpdatesNotice'
 import NewsAlertsCard from '../../components/pwa/NewsAlertsCard'
 import AskRadarAi from '../../components/ai/AskRadarAi'
 import Avatar from '../../components/common/Avatar'
@@ -399,6 +400,7 @@ export default function HomePage() {
       <AskRadarAi variant="strip" />
 
       <main className="mx-auto max-w-7xl space-y-9 px-4 py-7 sm:px-6 lg:px-8 lg:py-9">
+        <LatestUpdatesNotice currentIds={latest.map((article) => article._id)} onRefresh={() => void loadNews(1)} />
         {loadError && (
           <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
             <span>{loadError}</span>

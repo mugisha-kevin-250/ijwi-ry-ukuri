@@ -15,6 +15,32 @@ router.use(protect);
 const STATES = ['idea', 'planned', 'in_progress', 'needs_review', 'approved', 'scheduled', 'published', 'completed', 'blocked', 'archived'];
 const PRIORITIES = ['low', 'normal', 'high', 'urgent'];
 const STAFF_ROLES = ['WRITER', 'EDITOR', 'NEWS_EDITOR', 'MANAGING_EDITOR', 'ADMIN'];
+const KIND_FILTERS = Object.freeze({
+  calendar: Object.freeze({ kind: 'calendar' }),
+  source_note: Object.freeze({ kind: 'source_note' }),
+  correction: Object.freeze({ kind: 'correction' }),
+  breaking_coverage: Object.freeze({ kind: 'breaking_coverage' }),
+  live_update: Object.freeze({ kind: 'live_update' }),
+  investigation: Object.freeze({ kind: 'investigation' }),
+  media_asset: Object.freeze({ kind: 'media_asset' }),
+  podcast_episode: Object.freeze({ kind: 'podcast_episode' }),
+  social_post: Object.freeze({ kind: 'social_post' }),
+  newsletter_campaign: Object.freeze({ kind: 'newsletter_campaign' }),
+  newsroom_message: Object.freeze({ kind: 'newsroom_message' }),
+  reader_alert: Object.freeze({ kind: 'reader_alert' }),
+});
+const STATUS_FILTERS = Object.freeze({
+  idea: Object.freeze({ status: 'idea' }),
+  planned: Object.freeze({ status: 'planned' }),
+  in_progress: Object.freeze({ status: 'in_progress' }),
+  needs_review: Object.freeze({ status: 'needs_review' }),
+  approved: Object.freeze({ status: 'approved' }),
+  scheduled: Object.freeze({ status: 'scheduled' }),
+  published: Object.freeze({ status: 'published' }),
+  completed: Object.freeze({ status: 'completed' }),
+  blocked: Object.freeze({ status: 'blocked' }),
+  archived: Object.freeze({ status: 'archived' }),
+});
 const MANAGE_KINDS = {
   calendar: [PERMISSIONS.review, PERMISSIONS.publish],
   source_note: [PERMISSIONS.review, PERMISSIONS.correct],
@@ -62,7 +88,7 @@ function safeUrl(value) {
 
 function getKind(value) {
   const requested = String(value || '').toLowerCase();
-  return Workspace.KINDS.find((kind) => kind === requested) || null;
+  return KIND_FILTERS[requested]?.kind || null;
 }
 
 function getState(value) {
@@ -78,7 +104,7 @@ function getPriority(value) {
 async function findWorkspaceRecord(id) {
   const safeId = objectId(id);
   if (!safeId) return null;
-  return Workspace.findOne({ _id: safeId });
+  return Workspace.findOne(mongoose.sanitizeFilter({ _id: safeId }));
 }
 
 router.get('/summary', async (req, res, next) => {
@@ -112,7 +138,9 @@ router.get('/summary', async (req, res, next) => {
 
 router.get('/', async (req, res, next) => {
   try {
-    const kind = getKind(req.query.kind);
+    const requestedKind = String(req.query.kind || '').toLowerCase();
+    const kindFilter = KIND_FILTERS[requestedKind];
+    const kind = kindFilter?.kind || null;
     if (!kind) return errorResponse(res, 400, 'Choose a valid newsroom desk.');
     if (!allowedForKind(req.user, kind) && !can(req.user, PERMISSIONS.viewNewsroomDesk)) {
       return errorResponse(res, 403, 'Your role cannot view this newsroom desk.');
@@ -120,10 +148,13 @@ router.get('/', async (req, res, next) => {
 
     const page = Math.max(1, Number(req.query.page) || 1);
     const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 30));
-    const filter = { kind };
-    const status = getState(req.query.status);
-    if (status) filter.status = status;
-    if (req.query.mine === 'true') filter.assignedTo = req.user._id;
+    const requestedStatus = String(req.query.status || '').toLowerCase();
+    const statusFilter = STATUS_FILTERS[requestedStatus] || {};
+    const filter = {
+      ...kindFilter,
+      ...statusFilter,
+      ...(req.query.mine === 'true' ? { assignedTo: req.user._id } : {}),
+    };
 
     // Search is intentionally performed in memory after the bounded database read.
     // This prevents request-provided strings from becoming MongoDB query expressions.
@@ -177,7 +208,7 @@ router.post('/', async (req, res, next) => {
     if (req.body?.assignedTo) {
       const assignedId = objectId(req.body.assignedTo);
       if (!assignedId) return errorResponse(res, 400, 'Choose a valid staff member.');
-      const person = await User.findOne({ _id: assignedId, isActive: true });
+      const person = await User.findOne(mongoose.sanitizeFilter({ _id: assignedId, isActive: true }));
       if (!person || !STAFF_ROLES.includes(person.role)) {
         return errorResponse(res, 400, 'That account cannot be assigned newsroom work.');
       }
@@ -188,7 +219,7 @@ router.post('/', async (req, res, next) => {
     if (req.body?.relatedArticle) {
       const articleId = objectId(req.body.relatedArticle);
       if (!articleId) return errorResponse(res, 400, 'Invalid linked article.');
-      const article = await Article.findOne({ _id: articleId }).select('_id').lean();
+      const article = await Article.findOne(mongoose.sanitizeFilter({ _id: articleId })).select('_id').lean();
       if (!article) return errorResponse(res, 404, 'Linked article not found.');
       relatedArticle = article._id;
     }

@@ -96,7 +96,7 @@ function getPriority(value) {
 async function findWorkspaceRecord(id) {
   const safeId = objectId(id);
   if (!safeId) return null;
-  return Workspace.findOne(mongoose.sanitizeFilter({ _id: safeId }));
+  return Workspace.findById(safeId);
 }
 
 router.get('/summary', async (req, res, next) => {
@@ -197,8 +197,8 @@ router.post('/', async (req, res, next) => {
     if (req.body?.assignedTo) {
       const assignedId = objectId(req.body.assignedTo);
       if (!assignedId) return errorResponse(res, 400, 'Choose a valid staff member.');
-      const person = await User.findOne(mongoose.sanitizeFilter({ _id: assignedId, isActive: true }));
-      if (!person || !STAFF_ROLES.includes(person.role)) {
+      const person = await User.findById(assignedId);
+      if (!person || !person.isActive || !STAFF_ROLES.includes(person.role)) {
         return errorResponse(res, 400, 'That account cannot be assigned newsroom work.');
       }
       assignedTo = person._id;
@@ -208,7 +208,7 @@ router.post('/', async (req, res, next) => {
     if (req.body?.relatedArticle) {
       const articleId = objectId(req.body.relatedArticle);
       if (!articleId) return errorResponse(res, 400, 'Invalid linked article.');
-      const article = await Article.findOne(mongoose.sanitizeFilter({ _id: articleId })).select('_id').lean();
+      const article = await Article.findById(articleId).select('_id').lean();
       if (!article) return errorResponse(res, 404, 'Linked article not found.');
       relatedArticle = article._id;
     }

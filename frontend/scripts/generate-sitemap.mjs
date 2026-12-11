@@ -131,7 +131,7 @@ function cleanPreviousGeneratedPages() {
 function recordGeneratedPage(relativePath) { generatedPagePaths.add(relativePath.split(String.fromCharCode(92)).join('/')) }
 
 function saveGeneratedPageManifest() {
-  fs.writeFileSync(path.join(root, '.radar-generated-pages.json'), JSON.stringify([...generatedPagePaths].sort(), null, 2) + '\\n')
+  fs.writeFileSync(path.join(root, '.radar-generated-pages.json'), JSON.stringify([...generatedPagePaths].sort(), null, 2) + String.fromCharCode(10))
 }
 
 function outputPathForPublicRoute(pathname) {
@@ -352,7 +352,7 @@ async function writePrerenderedTopicPages(base, shell, categories, sections) {
       const destination = outputPathForPublicRoute(pathname)
       fs.mkdirSync(path.dirname(destination), { recursive: true })
       fs.writeFileSync(destination, page)
-      recordGeneratedPage(pathname.replace(/^\\//, '') + '/index.html')
+      recordGeneratedPage(pathname.split('/').filter(Boolean).join('/') + '/index.html')
       generatedSectionPaths.add(pathname)
     } catch (error) { console.warn('SEO section prerender skipped ' + entry.href + ': ' + error.message) }
   }
@@ -376,7 +376,7 @@ async function writePrerenderedTopicPages(base, shell, categories, sections) {
       const destination = outputPathForPublicRoute(pathname)
       fs.mkdirSync(path.dirname(destination), { recursive: true })
       fs.writeFileSync(destination, page)
-      recordGeneratedPage(pathname.replace(/^\\//, '') + '/index.html')
+      recordGeneratedPage(pathname.split('/').filter(Boolean).join('/') + '/index.html')
       generatedCategoryPaths.add(String(category.slug))
     } catch (error) { console.warn('SEO category prerender skipped ' + category.slug + ': ' + error.message) }
   }

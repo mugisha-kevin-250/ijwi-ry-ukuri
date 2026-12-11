@@ -95,7 +95,8 @@ export function useSeo({
   useEffect(() => {
     document.title = nextTitle
     setCanonical(url)
-    setMeta('robots', noindex ? 'noindex, follow' : 'index, follow')
+    setMeta('robots', noindex ? 'noindex, follow' : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1')
+    setMeta('googlebot', noindex ? 'noindex, follow' : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1')
     setMeta('description', nextDescription)
     setProperty('og:type', type)
     setProperty('og:title', nextTitle)

@@ -68,6 +68,7 @@ const NEWSROOM_DESK = [
   PERMISSIONS.moderateMessages,
   PERMISSIONS.sendPushAlerts,
   PERMISSIONS.viewNewsroomDesk,
+  PERMISSIONS.manageNewsroomOperations,
 ];
 
 // Money and the site's own settings stayed with the owner's staff room, but the

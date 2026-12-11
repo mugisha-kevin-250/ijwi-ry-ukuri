@@ -70,7 +70,7 @@ function mediaUrl(value) {
 }
 
 async function json(url) {
-  const response = await fetch(url, { headers: { Accept: 'application/json' } })
+  const response = await fetch(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(25000) })
   if (!response.ok) throw new Error(`${url} -> ${response.status}`)
   const body = await response.json()
   return body.data
@@ -365,7 +365,8 @@ function newsSitemap(items) {
     // that it is one. The story stays on the site, labelled; it just is not
     // filed as news.
     if (article.isSponsored) return false
-    return Date.now() - new Date(stamp).getTime() <= NEWS_WINDOW_MS
+    const age = Date.now() - new Date(stamp).getTime()
+    return age >= 0 && age <= NEWS_WINDOW_MS && String(article.language || 'en').toLowerCase() === 'en'
   }).slice(0, 1000)
 
   const entries = recent.map((article) => {
@@ -416,7 +417,7 @@ function imageSitemap(items) {
     if (entries.length >= IMAGE_SITEMAP_LIMIT) break
     if (!article?.slug) continue
     const image = mediaUrl(article.featuredImage)
-    if (!image) continue
+    if (!/^https?:\/\//i.test(image)) continue
     entries.push([
       '  <url>',
       `    <loc>${escape(articleUrl(article))}</loc>`,
@@ -463,17 +464,17 @@ async function main() {
   let articles = []
   let categories = []
   let articlesUnread = false
-  for (let attempt = 1; attempt <= 3 && articlesUnread !== true; attempt += 1) {
+  for (let attempt = 1; attempt <= 10 && articlesUnread !== true; attempt += 1) {
     try {
       articles = await publishedArticles(base)
     } catch (error) {
       // A sleeping server or one slow page is not a reason to give up on the
       // whole list, and it is certainly not a reason to publish an empty one.
-      if (attempt === 3) {
+      if (attempt === 10) {
         articlesUnread = true
         console.warn(`sitemap: could not read articles from ${base} (${error.message})`)
       } else {
-        await new Promise((done) => setTimeout(done, attempt * 3000))
+        await new Promise((done) => setTimeout(done, Math.min(8000, attempt * 1000)))
       }
     }
   }

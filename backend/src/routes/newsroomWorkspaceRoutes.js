@@ -77,7 +77,6 @@ router.get('/', async (req, res, next) => {
     if (req.query.mine === 'true') filter.assignedTo = req.user._id;
     const search = plainText(req.query.search, { maxLength: 100 });
     if (search) filter.title = new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-    const [items, total] = await Promise.all([
     // Sanitize all request-derived values before they reach MongoDB query operators.
     const safeFilter = mongoose.sanitizeFilter(filter);
     const [items, total] = await Promise.all([

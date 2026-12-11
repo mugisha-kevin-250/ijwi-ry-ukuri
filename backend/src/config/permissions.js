@@ -68,7 +68,6 @@ const NEWSROOM_DESK = [
   PERMISSIONS.moderateMessages,
   PERMISSIONS.sendPushAlerts,
   PERMISSIONS.viewNewsroomDesk,
-  PERMISSIONS.manageNewsroomOperations,
 ];
 
 // Money and the site's own settings stayed with the owner's staff room, but the
@@ -79,12 +78,12 @@ const MONEY_AND_SWITCHES = [PERMISSIONS.managePayouts, PERMISSIONS.manageSetting
 const ROLE_PERMISSIONS = {
   READER: [],
   WRITER: [PERMISSIONS.writeStories],
-  EDITOR: [...NEWSROOM_DESK, ...MONEY_AND_SWITCHES],
+  EDITOR: [...NEWSROOM_DESK, ...MONEY_AND_SWITCHES, PERMISSIONS.manageNewsroomOperations],
   ADMIN: ALL,
 
   // Runs the newsroom day to day: everything editorial, the AI writer, going on
   // air. Not users, not payouts, not the machinery - those stay with the owner.
-  MANAGING_EDITOR: [...NEWSROOM_DESK, PERMISSIONS.runAiWriter, PERMISSIONS.manageBroadcast],
+  MANAGING_EDITOR: [...NEWSROOM_DESK, PERMISSIONS.manageNewsroomOperations, PERMISSIONS.runAiWriter, PERMISSIONS.manageBroadcast],
   // Decides what readers see. Same editorial desk, without the AI writer or the
   // broadcast kit.
   NEWS_EDITOR: [...NEWSROOM_DESK],

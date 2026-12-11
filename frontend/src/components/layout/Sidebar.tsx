@@ -69,6 +69,7 @@ const navigation = {
       { href: '/mugishaimekevin/advertising', label: t('nav.admin.advertising'), icon: Megaphone, permission: 'manageAds' as const },
       { href: '/mugishaimekevin/settings', label: t('nav.admin.settings'), icon: Settings, permission: 'manageSettings' as const },
       { href: '/mugishaimekevin/music', label: 'Music management', icon: Disc3, permission: 'manageMusic' as const },
+      { href: '/mugishaimekevin/newsroom', label: 'Newsroom operations', icon: CalendarDays, permission: 'manageNewsroomOperations' as const },
     ],
   }
 

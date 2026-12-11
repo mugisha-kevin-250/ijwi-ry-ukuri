@@ -116,7 +116,7 @@ const generatedWriterIds = new Set()
 const categoryHrefBySlug = new Map()
 
 function cleanPreviousGeneratedPages() {
-  const manifestPath = path.join(root, 'public', '.radar-generated-pages.json')
+  const manifestPath = path.join(root, '.radar-generated-pages.json')
   if (!fs.existsSync(manifestPath)) return
   try {
     const previous = JSON.parse(fs.readFileSync(manifestPath, 'utf8'))
@@ -152,7 +152,7 @@ function registerSectionLinks(sections) {
 
 function storySummary(article) {
   const source = article.metaDescription || article.summary || article.excerpt || article.content || article.body || article.text || ''
-  return articlePlainText(source).join(' ').replace(/\\s+/g, ' ').trim().slice(0, 220)
+  return articlePlainText(source).join(' ').replace(/\s+/g, ' ').trim().slice(0, 220)
 }
 
 function storyCard(article, index = 0) {

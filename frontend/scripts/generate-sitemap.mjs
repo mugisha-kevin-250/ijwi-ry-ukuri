@@ -565,7 +565,7 @@ async function main() {
     xml: urlset(
       articles
         .filter((a) => a?.slug)
-        .map((a) => urlEntry(`${SITE_URL}/article/${a.slug}`, isoDate(a.publishedAt || a.createdAt), '0.8', 'weekly'))
+        .map((a) => urlEntry(`${SITE_URL}/article/${a.slug}`, isoDate(a.updatedAt || a.publishedAt || a.createdAt), '0.8', 'weekly'))
     ),
   })
 

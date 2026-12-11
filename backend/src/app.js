@@ -15,6 +15,7 @@ const auditRoutes = require('./routes/auditRoutes');
 const articleRoutes = require('./routes/articleRoutes');
 const editorRoutes = require('./routes/editorRoutes');
 const assignmentRoutes = require('./routes/assignmentRoutes');
+const newsroomWorkspaceRoutes = require('./routes/newsroomWorkspaceRoutes');
 const userRoutes = require('./routes/userRoutes');
 const notificationRoutes = require('./routes/notificationRoutes');
 const uploadRoutes = require('./routes/uploadRoutes');

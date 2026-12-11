@@ -213,6 +213,7 @@ export default function ArticleDetailPage() {
   // reader scrolls instead of repeating the number the story opened with.
   const contentRef = useRef<HTMLDivElement | null>(null)
   const [minutesLeft, setMinutesLeft] = useState<number | null>(null)
+  const [readingProgress, setReadingProgress] = useState(0)
 
   useEffect(() => {
     const readingTime = Number(article?.readingTime || 0)
@@ -223,7 +224,8 @@ export default function ArticleDetailPage() {
       if (!element) return
       const scrollable = element.offsetHeight - window.innerHeight
       const scrolled = Math.min(Math.max(-element.getBoundingClientRect().top, 0), Math.max(scrollable, 0))
-      const progress = scrollable > 0 ? scrolled / scrollable : 0
+      const progress = scrollable > 0 ? Math.min(1, scrolled / scrollable) : 0
+      setReadingProgress(Math.round(progress * 100))
       setMinutesLeft(Math.max(1, Math.ceil(readingTime * (1 - progress))))
     }
 
@@ -300,7 +302,20 @@ export default function ArticleDetailPage() {
   }
 
   return (
-    <div className="mx-auto max-w-4xl px-4 pt-6 sm:px-6 lg:grid lg:max-w-6xl lg:grid-cols-[minmax(0,1fr)_minmax(0,270px)] lg:items-start lg:gap-10">
+    <div className="mx-auto max-w-4xl px-4 pt-6 pb-28 sm:px-6 lg:grid lg:max-w-6xl lg:grid-cols-[minmax(0,1fr)_minmax(0,270px)] lg:items-start lg:gap-10 lg:pb-10">
+      <div className="pointer-events-none fixed inset-x-0 z-30" style={{ top: 'var(--header-h)' }} aria-label="Article reading progress">
+        <div className="h-1 w-full bg-slate-200/70 dark:bg-slate-700/70">
+          <div
+            className="h-full bg-gradient-to-r from-blue-600 via-cyan-500 to-sky-400 transition-[width] duration-150"
+            style={{ width: `${readingProgress}%` }}
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={readingProgress}
+            aria-label="Reading progress"
+          />
+        </div>
+      </div>
       <article className="space-y-8 lg:col-start-1 lg:row-start-1">
       <nav aria-label={t('articles.breadcrumb')} className="text-sm text-gray-500 dark:text-gray-400">
         <ol className="flex flex-wrap items-center gap-1.5">

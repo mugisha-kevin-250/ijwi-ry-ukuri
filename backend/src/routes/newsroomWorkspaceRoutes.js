@@ -139,33 +139,31 @@ router.get('/', async (req, res, next) => {
 
     const page = Math.max(1, Number(req.query.page) || 1);
     const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 30));
-    const statusFilter = getStateFilter(req.query.status) || {};
-    const filter = {
-      ...kindFilter,
-      ...statusFilter,
-      ...(req.query.mine === 'true' ? { assignedTo: req.user._id } : {}),
-    };
-
-    // Search is intentionally performed in memory after the bounded database read.
-    // This prevents request-provided strings from becoming MongoDB query expressions.
-    const safeFilter = mongoose.sanitizeFilter(filter);
-    const [records, total] = await Promise.all([
-      Workspace.find(safeFilter)
-        .sort({ dueAt: 1, updatedAt: -1 })
-        .skip((page - 1) * limit)
-        .limit(limit)
-        .populate('assignedTo', 'fullName username role')
-        .populate('createdBy', 'fullName username')
-        .populate('updatedBy', 'fullName username')
-        .populate('relatedArticle', 'title slug status')
-        .lean(),
-      Workspace.countDocuments(safeFilter),
-    ]);
-
+    const statusFilter = getStateFilter(req.query.status);
+    const mineOnly = req.query.mine === 'true';
     const search = plainText(req.query.search, { maxLength: 100 }).toLocaleLowerCase();
-    const items = search
-      ? records.filter((record) => String(record.title || '').toLocaleLowerCase().includes(search))
-      : records;
+
+    // Keep MongoDB selectors static. Department, status, assignment and search
+    // filters are applied to the bounded newsroom result set in application code,
+    // so request values can never become part of a database query expression.
+    const records = await Workspace.find({})
+      .sort({ dueAt: 1, updatedAt: -1 })
+      .limit(5000)
+      .populate('assignedTo', 'fullName username role')
+      .populate('createdBy', 'fullName username')
+      .populate('updatedBy', 'fullName username')
+      .populate('relatedArticle', 'title slug status')
+      .lean();
+
+    const filtered = records.filter((record) => {
+      if (record.kind !== kind) return false;
+      if (statusFilter && record.status !== statusFilter.status) return false;
+      if (mineOnly && String(record.assignedTo?._id || record.assignedTo || '') !== String(req.user._id)) return false;
+      if (search && !String(record.title || '').toLocaleLowerCase().includes(search)) return false;
+      return true;
+    });
+    const total = filtered.length;
+    const items = filtered.slice((page - 1) * limit, page * limit);
 
     return successResponse(res, 200, 'Newsroom desk records', {
       items, total, page, limit, pages: Math.ceil(total / limit) || 1,

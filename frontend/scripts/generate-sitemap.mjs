@@ -121,17 +121,17 @@ function cleanPreviousGeneratedPages() {
   try {
     const previous = JSON.parse(fs.readFileSync(manifestPath, 'utf8'))
     for (const relative of Array.isArray(previous) ? previous : []) {
-      const normalized = String(relative).replace(/\\\\/g, '/')
+      const normalized = String(relative).split(String.fromCharCode(92)).join('/')
       if (!normalized || normalized.startsWith('/') || normalized.split('/').includes('..')) continue
       fs.rmSync(path.join(root, 'public', normalized), { recursive: true, force: true })
     }
   } catch (error) { console.warn('SEO page cleanup: ' + error.message) }
 }
 
-function recordGeneratedPage(relativePath) { generatedPagePaths.add(relativePath.replace(/\\\\/g, '/')) }
+function recordGeneratedPage(relativePath) { generatedPagePaths.add(relativePath.split(String.fromCharCode(92)).join('/')) }
 
 function saveGeneratedPageManifest() {
-  fs.writeFileSync(path.join(root, 'public', '.radar-generated-pages.json'), JSON.stringify([...generatedPagePaths].sort(), null, 2) + '\\n')
+  fs.writeFileSync(path.join(root, '.radar-generated-pages.json'), JSON.stringify([...generatedPagePaths].sort(), null, 2) + '\\n')
 }
 
 function outputPathForPublicRoute(pathname) {
@@ -405,14 +405,14 @@ async function writePrerenderedAuthorPages(base, shell, articles) {
       const avatar = writer.avatar ? mediaUrl(writer.avatar) : ''
       const profile = '<main class="radar-seo-listing"><nav aria-label="Main navigation"><a href="/">RADAR TIMES</a><a href="/articles">All news</a><a href="/categories">Categories</a><a href="/authors">All journalists</a></nav><header><p class="radar-seo-eyebrow">RADAR TIMES · JOURNALIST PROFILE</p><h1>' + htmlEscape(name) + '</h1>' + (avatar ? '<img src="' + htmlEscape(avatar) + '" alt="' + htmlEscape(name) + '" width="120" height="120" style="width:120px;height:120px;object-fit:cover;border-radius:50%" />' : '') + '<p>' + htmlEscape(description) + '</p><p>' + stories.length + ' published ' + (stories.length === 1 ? 'story' : 'stories') + (writer.country ? ' · ' + htmlEscape(writer.country) : '') + '</p></header><section aria-label="Articles by ' + htmlEscape(name) + '">' + cards + '</section><footer><a href="/authors">Meet the RADAR newsroom</a> · <a href="/editorial-policy">Editorial policy</a> · <a href="/contact">Contact</a></footer></main>'
       const page = shell
-        .replace(/<title>[\\s\\S]*?<\\/title>/i, '<title>' + htmlEscape(name) + ' - Journalist Profile | RADAR TIMES</title>')
-        .replace(/<meta name="description" content="[^"]*"\\s*\\/?\\s*>/i, '<meta name="description" content="' + htmlEscape(description) + '" />')
-        .replace(/<link rel="canonical" href="[^"]*"\\s*\\/?\\s*>/i, '<link rel="canonical" href="' + canonical + '" />')
-        .replace(/<meta property="og:type" content="[^"]*"\\s*\\/?\\s*>/i, '<meta property="og:type" content="profile" />')
-        .replace(/<meta property="og:title" content="[^"]*"\\s*\\/?\\s*>/i, '<meta property="og:title" content="' + htmlEscape(name) + ' | RADAR TIMES" />')
-        .replace(/<meta property="og:description" content="[^"]*"\\s*\\/?\\s*>/i, '<meta property="og:description" content="' + htmlEscape(description) + '" />')
-        .replace(/<meta property="og:url" content="[^"]*"\\s*\\/?\\s*>/i, '<meta property="og:url" content="' + canonical + '" />')
-        .replace('</head>', '<style>.radar-seo-listing{max-width:1120px;margin:0 auto;padding:24px 18px;color:#172033;font-family:Inter,Arial,sans-serif}.radar-seo-listing nav{display:flex;gap:18px;flex-wrap:wrap;padding:12px 0;border-bottom:1px solid #e5e7eb}.radar-seo-listing nav a,.radar-seo-listing a{color:#1456b8;text-decoration:none}.radar-seo-listing header{padding:28px 0 18px}.radar-seo-listing h1{font-size:clamp(28px,5vw,44px);line-height:1.12;font-weight:800;margin:8px 0}.radar-seo-listing header p{max-width:760px;line-height:1.7;color:#526071}.radar-seo-eyebrow{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#64748b}.radar-seo-story{display:grid;grid-template-columns:minmax(110px,220px) 1fr;gap:18px;padding:18px 0;border-top:1px solid #e5e7eb}.radar-seo-story img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;border-radius:10px}.radar-seo-story h2{font-size:20px;line-height:1.3;margin:6px 0}.radar-seo-story p{line-height:1.6;color:#526071}@media(max-width:600px){.radar-seo-story{grid-template-columns:1fr}.radar-seo-story img{max-height:220px}}</style><script type="application/ld+json">' + safeSchema + '</script>\\n</head>')
+        .replace(/<title>.*?<\\/title>/i, '<title>' + htmlEscape(name) + ' - Journalist Profile | RADAR TIMES</title>')
+        .replace(/<meta name="description"[^>]*>/i, '<meta name="description" content="' + htmlEscape(description) + '" />')
+        .replace(/<link rel="canonical"[^>]*>/i, '<link rel="canonical" href="' + canonical + '" />')
+        .replace(/<meta property="og:type"[^>]*>/i, '<meta property="og:type" content="profile" />')
+        .replace(/<meta property="og:title"[^>]*>/i, '<meta property="og:title" content="' + htmlEscape(name) + ' | RADAR TIMES" />')
+        .replace(/<meta property="og:description"[^>]*>/i, '<meta property="og:description" content="' + htmlEscape(description) + '" />')
+        .replace(/<meta property="og:url"[^>]*>/i, '<meta property="og:url" content="' + canonical + '" />')
+        .replace('</head>', '<style>.radar-seo-listing{max-width:1120px;margin:0 auto;padding:24px 18px;color:#172033;font-family:Inter,Arial,sans-serif}.radar-seo-listing nav{display:flex;gap:18px;flex-wrap:wrap;padding:12px 0;border-bottom:1px solid #e5e7eb}.radar-seo-listing nav a,.radar-seo-listing a{color:#1456b8;text-decoration:none}.radar-seo-listing header{padding:28px 0 18px}.radar-seo-listing h1{font-size:clamp(28px,5vw,44px);line-height:1.12;font-weight:800;margin:8px 0}.radar-seo-listing header p{max-width:760px;line-height:1.7;color:#526071}.radar-seo-eyebrow{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#64748b}.radar-seo-story{display:grid;grid-template-columns:minmax(110px,220px) 1fr;gap:18px;padding:18px 0;border-top:1px solid #e5e7eb}.radar-seo-story img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;border-radius:10px}.radar-seo-story h2{font-size:20px;line-height:1.3;margin:6px 0}.radar-seo-story p{line-height:1.6;color:#526071}@media(max-width:600px){.radar-seo-story{grid-template-columns:1fr}.radar-seo-story img{max-height:220px}}</style><script type="application/ld+json">' + safeSchema + '</script>' + String.fromCharCode(10) + '</head>')
         .replace('<div id="app"></div>', '<div id="app">' + profile + '</div>')
       const destination = outputPathForPublicRoute(pathname)
       fs.mkdirSync(path.dirname(destination), { recursive: true })

@@ -53,7 +53,7 @@ function walk(directory) {
   })
 }
 
-const pages = walk(dist).filter((pagePath) => pagePath !== builtIndexPath)
+const pages = [...walk(dist).filter((pagePath) => pagePath !== builtIndexPath), ...(fs.existsSync(path.join(dist, 'articles.html')) ? [path.join(dist, 'articles.html')] : [])]
 let finalized = 0
 
 for (const pagePath of pages) {

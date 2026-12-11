@@ -76,7 +76,7 @@ router.get('/', async (req, res, next) => {
     if (STATES.includes(req.query.status)) filter.status = req.query.status;
     if (req.query.mine === 'true') filter.assignedTo = req.user._id;
     const search = plainText(req.query.search, { maxLength: 100 });
-    if (search) filter.title = new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, '\\    if (search) filter.title = { $regex: search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
+    if (search) filter.title = new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
     const [items, total] = await Promise.all([
       Workspace.find(filter)'), 'i');
     // Sanitize all request-derived values before they reach MongoDB query operators.

@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const dist = path.join(root, 'dist')
 const builtIndexPath = path.join(dist, 'index.html')
-const contentRoots = [path.join(dist, 'article'), path.join(dist, 'articles.html')]
+const contentRoots = [dist]
 
 if (!fs.existsSync(builtIndexPath)) {
   throw new Error('Production index.html is missing; cannot finalize prerendered articles')
@@ -53,10 +53,7 @@ function walk(directory) {
   })
 }
 
-const pages = contentRoots.flatMap((target) => {
-  if (!fs.existsSync(target)) return []
-  return fs.statSync(target).isFile() ? [target] : walk(target)
-})
+const pages = [...walk(dist).filter((pagePath) => pagePath !== builtIndexPath), ...(fs.existsSync(path.join(dist, 'articles.html')) ? [path.join(dist, 'articles.html')] : [])]
 let finalized = 0
 
 for (const pagePath of pages) {
@@ -72,6 +69,18 @@ for (const pagePath of pages) {
     moduleScript,
   )
   html = html.replace('</head>', '    ' + assetLinks + '\n  </head>')
+
+  const relativePage = path.relative(dist, pagePath).split(String.fromCharCode(92)).join('/')
+  const isGeneratedListing = !relativePage.startsWith('article/')
+  if (isGeneratedListing) {
+    const plain = html.replace(/<[^>]*>/g, ' ').trim()
+    const links = (html.split('href="/article/').length - 1) + (html.split('href="https://www.radartimes.2bd.net/article/').length - 1)
+    const canonical = html.includes('rel="canonical"') && html.includes('href="https://www.radartimes.2bd.net/')
+    const minimumLinks = relativePage.startsWith('user/') ? 1 : 3
+    if (!html.includes('<h1') || !canonical || plain.length < 250 || links < minimumLinks) {
+      throw new Error('Refusing to deploy thin prerendered public listing: ' + relativePage + ' (story links=' + links + ', readable characters=' + plain.length + ')')
+    }
+  }
 
   if (/\bsrc=["']\/src\/main\.tsx["']/.test(html)) {
     throw new Error('Development entry point remains in ' + path.relative(dist, pagePath))

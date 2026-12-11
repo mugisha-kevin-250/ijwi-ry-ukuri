@@ -48,7 +48,21 @@ function cleanText(value, { maxLength = 2000 } = {}) {
  *  summary line. Tags are removed rather than escaped, because these fields are
  *  read as text everywhere - page titles, meta description, feed entries. */
 function plainText(value, { maxLength = 200 } = {}) {
-  const withoutTags = String(value === undefined || value === null ? '' : value).replace(/<[^>]*>/g, ' ');
+  const source = String(value === undefined || value === null ? '' : value);
+  // Avoid a backtracking regex on user-controlled text. indexOf advances past
+  // each complete tag, so even long runs of '<' are processed in linear time.
+  let withoutTags = '';
+  for (let index = 0; index < source.length; index += 1) {
+    if (source[index] === '<') {
+      const closingIndex = source.indexOf('>', index + 1);
+      if (closingIndex !== -1) {
+        withoutTags += ' ';
+        index = closingIndex;
+        continue;
+      }
+    }
+    withoutTags += source[index];
+  }
   return cleanText(withoutTags, { maxLength }).replace(/\s*\n\s*/g, ' ').replace(/\s{2,}/g, ' ');
 }
 

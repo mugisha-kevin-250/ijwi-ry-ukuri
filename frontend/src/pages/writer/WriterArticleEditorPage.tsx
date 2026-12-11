@@ -104,6 +104,17 @@ export default function WriterArticleEditorPage() {
   // Kinyarwanda. Writers pick the canonical copy so a story never lands in a
   // duplicate, and an old story opened for editing is moved on save.
   const sections = useMemo(() => resolveCategories(categories), [categories])
+  const contentWords = form.content.replace(/<[^>]*>/g, ' ').trim().split(/\s+/).filter(Boolean).length
+  const searchDescription = form.metaDescription.trim() || form.summary.trim()
+  const qualityChecks = [
+    { label: 'Specific headline (30–75 characters)', done: form.title.trim().length >= 30 && form.title.trim().length <= 75 },
+    { label: 'Useful search description (120–170 characters)', done: searchDescription.length >= 120 && searchDescription.length <= 170 },
+    { label: 'Detailed article body (250+ words)', done: contentWords >= 250 },
+    { label: 'Relevant topic tags (2 or more)', done: form.tags.split(',').map((tag) => tag.trim()).filter(Boolean).length >= 2 },
+    { label: 'Featured image selected', done: Boolean(form.featuredImage) },
+    { label: 'At least one source recorded', done: sources.length > 0 },
+  ]
+  const completedQualityChecks = qualityChecks.filter((item) => item.done).length
 
   useEffect(() => {
     if (!categories.length || !form.category) return
@@ -273,6 +284,22 @@ export default function WriterArticleEditorPage() {
           <p className="mt-2 text-xs font-semibold text-blue-900">{form.title || 'Your article title'}</p>
           <p className="text-xs text-slate-600">{form.metaDescription || form.summary || 'Your search result description will appear here.'}</p>
         </div>
+        <section aria-label="Editorial and search quality checklist" className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-bold text-slate-900">Editorial quality checklist</h2>
+            <span className="text-xs font-semibold text-slate-600">{completedQualityChecks}/{qualityChecks.length} checks complete</span>
+          </div>
+          <p className="mt-1 text-xs text-slate-500">Guidance to help readers and search engines understand the story. These checks never block a legitimate breaking-news update.</p>
+          <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+            {qualityChecks.map((item) => (
+              <li key={item.label} className="flex items-start gap-2 text-xs">
+                <span aria-hidden="true" className={item.done ? 'font-bold text-emerald-700' : 'font-bold text-amber-700'}>{item.done ? '✓' : '○'}</span>
+                <span className={item.done ? 'text-slate-700' : 'text-slate-600'}>{item.label}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 text-[11px] text-slate-500">Current article length: {contentWords.toLocaleString()} words. Short updates can be appropriate when the news itself is brief; never add filler just to reach a target.</p>
+        </section>
         <textarea value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} placeholder={t('writer.content')} className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" rows={12} required />
         <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" required>
           <option value="">{t('writer.category')}</option>

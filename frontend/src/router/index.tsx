@@ -520,6 +520,7 @@ export const router = createBrowserRouter([
           { path: 'advertising', element: <RequireDesk staffDoor permissions={['manageAds']}><AdminAdsPage /></RequireDesk> },
           { path: 'settings', element: <RequireDesk staffDoor permissions={['manageSettings']}><AdminSettingsPage /></RequireDesk> },
           { path: 'music', element: <RequireDesk staffDoor permissions={['manageMusic']}><AdminMusicPage /></RequireDesk> },
+          { path: 'newsroom', element: <RequireDesk staffDoor permissions={['manageNewsroomOperations']}><AdminNewsroomWorkspacePage /></RequireDesk> },
         ],
       },
       // The admin sign-in sits outside every layout, so it is the one route that

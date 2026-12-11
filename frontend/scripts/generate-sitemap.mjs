@@ -162,7 +162,6 @@ function storyCard(article, index = 0) {
   const stamp = isoStamp(publishedStamp(article))
   const author = article.author && typeof article.author === 'object' ? article.author : null
   const category = article.category && typeof article.category === 'object' ? article.category : null
-  const categoryPath = category?.slug ? (categoryHrefBySlug.get(String(category.slug).toLowerCase()) || '/category/' + encodeURIComponent(category.slug)) : ''
   const authorName = author && (author.fullName || author.username) || ''
   const categoryPath = category && category.slug ? (categoryHrefBySlug.get(String(category.slug).toLowerCase()) || '/category/' + encodeURIComponent(category.slug)) : ''
   const categoryMarkup = category && categoryPath ? '<a href="' + htmlEscape(categoryPath) + '">' + htmlEscape(category.name || 'News') + '</a>' : 'News'
@@ -210,6 +209,7 @@ function renderPrerenderedArticle(article, shell) {
   const modified = isoStamp(article.updatedAt || article.publishedAt || article.createdAt)
   const author = article.author && typeof article.author === 'object' ? article.author : null
   const category = article.category && typeof article.category === 'object' ? article.category : null
+  const categoryPath = category?.slug ? (categoryHrefBySlug.get(String(category.slug).toLowerCase()) || '/category/' + encodeURIComponent(category.slug)) : ''
   const paragraphs = articlePlainText(article.content || article.body || article.text || article.summary || '')
   const body = paragraphs.length
     ? paragraphs.map((paragraph) => `<p>${htmlEscape(paragraph)}</p>`).join('\n')

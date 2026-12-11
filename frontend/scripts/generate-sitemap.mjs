@@ -405,7 +405,7 @@ async function writePrerenderedAuthorPages(base, shell, articles) {
       const avatar = writer.avatar ? mediaUrl(writer.avatar) : ''
       const profile = '<main class="radar-seo-listing"><nav aria-label="Main navigation"><a href="/">RADAR TIMES</a><a href="/articles">All news</a><a href="/categories">Categories</a><a href="/authors">All journalists</a></nav><header><p class="radar-seo-eyebrow">RADAR TIMES · JOURNALIST PROFILE</p><h1>' + htmlEscape(name) + '</h1>' + (avatar ? '<img src="' + htmlEscape(avatar) + '" alt="' + htmlEscape(name) + '" width="120" height="120" style="width:120px;height:120px;object-fit:cover;border-radius:50%" />' : '') + '<p>' + htmlEscape(description) + '</p><p>' + stories.length + ' published ' + (stories.length === 1 ? 'story' : 'stories') + (writer.country ? ' · ' + htmlEscape(writer.country) : '') + '</p></header><section aria-label="Articles by ' + htmlEscape(name) + '">' + cards + '</section><footer><a href="/authors">Meet the RADAR newsroom</a> · <a href="/editorial-policy">Editorial policy</a> · <a href="/contact">Contact</a></footer></main>'
       const page = shell
-        .replace(/<title>.*?<\\/title>/i, '<title>' + htmlEscape(name) + ' - Journalist Profile | RADAR TIMES</title>')
+        .replace(/<title>[^<]*<[/]title>/i, '<title>' + htmlEscape(name) + ' - Journalist Profile | RADAR TIMES</title>')
         .replace(/<meta name="description"[^>]*>/i, '<meta name="description" content="' + htmlEscape(description) + '" />')
         .replace(/<link rel="canonical"[^>]*>/i, '<link rel="canonical" href="' + canonical + '" />')
         .replace(/<meta property="og:type"[^>]*>/i, '<meta property="og:type" content="profile" />')

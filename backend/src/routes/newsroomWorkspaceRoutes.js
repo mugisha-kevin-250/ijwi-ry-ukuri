@@ -164,7 +164,7 @@ router.patch('/:id', async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
-router.patch('/:id/status', async (req, res, next) => {
+router.put('/:id/status', async (req, res, next) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) return errorResponse(res, 400, 'Invalid newsroom record.');
     const item = await Workspace.findById(req.params.id);

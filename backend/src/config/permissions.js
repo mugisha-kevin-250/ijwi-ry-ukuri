@@ -50,6 +50,8 @@ const PERMISSIONS = {
   runAiWriter: 'runAiWriter',
   // The machinery: mail desk, job runner, radio timetable, deleting records.
   managePlatform: 'managePlatform',
+  // Cross-department workspace records: calendar, research, media and distribution.
+  manageNewsroomOperations: 'manageNewsroomOperations',
 };
 
 const ALL = Object.values(PERMISSIONS);

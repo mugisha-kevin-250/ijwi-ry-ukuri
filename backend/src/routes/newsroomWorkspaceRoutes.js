@@ -15,46 +15,39 @@ router.use(protect);
 const STATES = ['idea', 'planned', 'in_progress', 'needs_review', 'approved', 'scheduled', 'published', 'completed', 'blocked', 'archived'];
 const PRIORITIES = ['low', 'normal', 'high', 'urgent'];
 const STAFF_ROLES = ['WRITER', 'EDITOR', 'NEWS_EDITOR', 'MANAGING_EDITOR', 'ADMIN'];
-const KIND_FILTERS = Object.freeze({
-  calendar: Object.freeze({ kind: 'calendar' }),
-  source_note: Object.freeze({ kind: 'source_note' }),
-  correction: Object.freeze({ kind: 'correction' }),
-  breaking_coverage: Object.freeze({ kind: 'breaking_coverage' }),
-  live_update: Object.freeze({ kind: 'live_update' }),
-  investigation: Object.freeze({ kind: 'investigation' }),
-  media_asset: Object.freeze({ kind: 'media_asset' }),
-  podcast_episode: Object.freeze({ kind: 'podcast_episode' }),
-  social_post: Object.freeze({ kind: 'social_post' }),
-  newsletter_campaign: Object.freeze({ kind: 'newsletter_campaign' }),
-  newsroom_message: Object.freeze({ kind: 'newsroom_message' }),
-  reader_alert: Object.freeze({ kind: 'reader_alert' }),
-});
-const STATUS_FILTERS = Object.freeze({
-  idea: Object.freeze({ status: 'idea' }),
-  planned: Object.freeze({ status: 'planned' }),
-  in_progress: Object.freeze({ status: 'in_progress' }),
-  needs_review: Object.freeze({ status: 'needs_review' }),
-  approved: Object.freeze({ status: 'approved' }),
-  scheduled: Object.freeze({ status: 'scheduled' }),
-  published: Object.freeze({ status: 'published' }),
-  completed: Object.freeze({ status: 'completed' }),
-  blocked: Object.freeze({ status: 'blocked' }),
-  archived: Object.freeze({ status: 'archived' }),
-});
-const MANAGE_KINDS = {
-  calendar: [PERMISSIONS.review, PERMISSIONS.publish],
-  source_note: [PERMISSIONS.review, PERMISSIONS.correct],
-  correction: [PERMISSIONS.correct],
-  breaking_coverage: [PERMISSIONS.publish, PERMISSIONS.correct],
-  live_update: [PERMISSIONS.manageBroadcast, PERMISSIONS.publish],
-  investigation: [PERMISSIONS.review, PERMISSIONS.correct],
-  media_asset: [PERMISSIONS.manageBroadcast, PERMISSIONS.publish],
-  podcast_episode: [PERMISSIONS.manageBroadcast, PERMISSIONS.publish],
-  social_post: [PERMISSIONS.moderateMessages, PERMISSIONS.sendPushAlerts],
-  newsletter_campaign: [PERMISSIONS.managePlatform, PERMISSIONS.moderateMessages],
-  newsroom_message: [PERMISSIONS.moderateMessages],
-  reader_alert: [PERMISSIONS.sendPushAlerts, PERMISSIONS.publish],
-};
+function getKindFilter(value) {
+  switch (String(value || '').toLowerCase()) {
+    case 'calendar': return { kind: 'calendar' };
+    case 'source_note': return { kind: 'source_note' };
+    case 'correction': return { kind: 'correction' };
+    case 'breaking_coverage': return { kind: 'breaking_coverage' };
+    case 'live_update': return { kind: 'live_update' };
+    case 'investigation': return { kind: 'investigation' };
+    case 'media_asset': return { kind: 'media_asset' };
+    case 'podcast_episode': return { kind: 'podcast_episode' };
+    case 'social_post': return { kind: 'social_post' };
+    case 'newsletter_campaign': return { kind: 'newsletter_campaign' };
+    case 'newsroom_message': return { kind: 'newsroom_message' };
+    case 'reader_alert': return { kind: 'reader_alert' };
+    default: return null;
+  }
+}
+
+function getStateFilter(value) {
+  switch (String(value || '').toLowerCase()) {
+    case 'idea': return { status: 'idea' };
+    case 'planned': return { status: 'planned' };
+    case 'in_progress': return { status: 'in_progress' };
+    case 'needs_review': return { status: 'needs_review' };
+    case 'approved': return { status: 'approved' };
+    case 'scheduled': return { status: 'scheduled' };
+    case 'published': return { status: 'published' };
+    case 'completed': return { status: 'completed' };
+    case 'blocked': return { status: 'blocked' };
+    case 'archived': return { status: 'archived' };
+    default: return null;
+  }
+}
 
 const hasAny = (user, permissions) => permissions.some((permission) => can(user, permission));
 const asDate = (value) => value ? new Date(value) : null;
@@ -87,8 +80,7 @@ function safeUrl(value) {
 }
 
 function getKind(value) {
-  const requested = String(value || '').toLowerCase();
-  return KIND_FILTERS[requested]?.kind || null;
+  return getKindFilter(value)?.kind || null;
 }
 
 function getState(value) {
@@ -138,8 +130,7 @@ router.get('/summary', async (req, res, next) => {
 
 router.get('/', async (req, res, next) => {
   try {
-    const requestedKind = String(req.query.kind || '').toLowerCase();
-    const kindFilter = KIND_FILTERS[requestedKind];
+    const kindFilter = getKindFilter(req.query.kind);
     const kind = kindFilter?.kind || null;
     if (!kind) return errorResponse(res, 400, 'Choose a valid newsroom desk.');
     if (!allowedForKind(req.user, kind) && !can(req.user, PERMISSIONS.viewNewsroomDesk)) {
@@ -148,8 +139,7 @@ router.get('/', async (req, res, next) => {
 
     const page = Math.max(1, Number(req.query.page) || 1);
     const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 30));
-    const requestedStatus = String(req.query.status || '').toLowerCase();
-    const statusFilter = STATUS_FILTERS[requestedStatus] || {};
+    const statusFilter = getStateFilter(req.query.status) || {};
     const filter = {
       ...kindFilter,
       ...statusFilter,
@@ -158,8 +148,9 @@ router.get('/', async (req, res, next) => {
 
     // Search is intentionally performed in memory after the bounded database read.
     // This prevents request-provided strings from becoming MongoDB query expressions.
+    const safeFilter = mongoose.sanitizeFilter(filter);
     const [records, total] = await Promise.all([
-      Workspace.find(filter)
+      Workspace.find(safeFilter)
         .sort({ dueAt: 1, updatedAt: -1 })
         .skip((page - 1) * limit)
         .limit(limit)
@@ -168,7 +159,7 @@ router.get('/', async (req, res, next) => {
         .populate('updatedBy', 'fullName username')
         .populate('relatedArticle', 'title slug status')
         .lean(),
-      Workspace.countDocuments(filter),
+      Workspace.countDocuments(safeFilter),
     ]);
 
     const search = plainText(req.query.search, { maxLength: 100 }).toLocaleLowerCase();

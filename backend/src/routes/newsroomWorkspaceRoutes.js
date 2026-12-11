@@ -76,12 +76,16 @@ router.get('/', async (req, res, next) => {
     if (STATES.includes(req.query.status)) filter.status = req.query.status;
     if (req.query.mine === 'true') filter.assignedTo = req.user._id;
     const search = plainText(req.query.search, { maxLength: 100 });
-    if (search) filter.title = { $regex: search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
+    if (search) filter.title = new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, '\\    if (search) filter.title = { $regex: search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
     const [items, total] = await Promise.all([
-      Workspace.find(filter).sort({ dueAt: 1, updatedAt: -1 }).skip((page - 1) * limit).limit(limit)
+      Workspace.find(filter)'), 'i');
+    // Sanitize all request-derived values before they reach MongoDB query operators.
+    const safeFilter = mongoose.sanitizeFilter(filter);
+    const [items, total] = await Promise.all([
+      Workspace.find(safeFilter).sort({ dueAt: 1, updatedAt: -1 }).skip((page - 1) * limit).limit(limit)
         .populate('assignedTo', 'fullName username role').populate('createdBy', 'fullName username')
         .populate('updatedBy', 'fullName username').populate('relatedArticle', 'title slug status').lean(),
-      Workspace.countDocuments(filter)
+      Workspace.countDocuments(safeFilter)
     ]);
     return successResponse(res, 200, 'Newsroom desk records', { items, total, page, limit, pages: Math.ceil(total / limit) || 1 });
   } catch (error) { next(error); }
@@ -103,7 +107,8 @@ router.post('/', async (req, res, next) => {
     let assignedTo = null;
     if (req.body?.assignedTo) {
       if (!mongoose.isValidObjectId(String(req.body.assignedTo))) return errorResponse(res, 400, 'Choose a valid staff member.');
-      const person = await User.findOne({ _id: req.body.assignedTo, isActive: true });
+      const assignedId = new mongoose.Types.ObjectId(String(req.body.assignedTo));
+      const person = await User.findOne(mongoose.sanitizeFilter({ _id: assignedId, isActive: true }));
       if (!person || !['WRITER', 'EDITOR', 'NEWS_EDITOR', 'MANAGING_EDITOR', 'ADMIN'].includes(person.role)) {
         return errorResponse(res, 400, 'That account cannot be assigned newsroom work.');
       }
@@ -112,7 +117,8 @@ router.post('/', async (req, res, next) => {
     let relatedArticle = null;
     if (req.body?.relatedArticle) {
       if (!mongoose.isValidObjectId(String(req.body.relatedArticle))) return errorResponse(res, 400, 'Invalid linked article.');
-      relatedArticle = await Article.exists({ _id: req.body.relatedArticle });
+      const articleId = new mongoose.Types.ObjectId(String(req.body.relatedArticle));
+      relatedArticle = await Article.exists(mongoose.sanitizeFilter({ _id: articleId }));
       if (!relatedArticle) return errorResponse(res, 404, 'Linked article not found.');
       relatedArticle = relatedArticle._id;
     }

@@ -77,7 +77,7 @@ export default function AdminNewsroomWorkspacePage() {
   const changeStatus = async (item: WorkspaceItem, status: string) => {
     setError(''); setNotice('')
     try {
-      await apiClient.patch(`/newsroom-workspace/${item._id}/status`, { status })
+      await apiClient.put(`/newsroom-workspace/${item._id}/status`, { status })
       setNotice(`“${item.title}” moved to ${label(status)}.`)
       await load()
     } catch (err: any) {

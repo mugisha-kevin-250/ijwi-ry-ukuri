@@ -109,6 +109,66 @@ function write(name, xml) {
 }
 
 const articleUrl = (article) => `${SITE_URL}/article/${article.slug}`
+const generatedPagePaths = new Set()
+const generatedSectionPaths = new Set()
+const generatedCategoryPaths = new Set()
+const generatedWriterIds = new Set()
+const categoryHrefBySlug = new Map()
+
+function cleanPreviousGeneratedPages() {
+  const manifestPath = path.join(root, 'public', '.radar-generated-pages.json')
+  if (!fs.existsSync(manifestPath)) return
+  try {
+    const previous = JSON.parse(fs.readFileSync(manifestPath, 'utf8'))
+    for (const relative of Array.isArray(previous) ? previous : []) {
+      const normalized = String(relative).replace(/\\\\/g, '/')
+      if (!normalized || normalized.startsWith('/') || normalized.split('/').includes('..')) continue
+      fs.rmSync(path.join(root, 'public', normalized), { recursive: true, force: true })
+    }
+  } catch (error) { console.warn('SEO page cleanup: ' + error.message) }
+}
+
+function recordGeneratedPage(relativePath) { generatedPagePaths.add(relativePath.replace(/\\\\/g, '/')) }
+
+function saveGeneratedPageManifest() {
+  fs.writeFileSync(path.join(root, 'public', '.radar-generated-pages.json'), JSON.stringify([...generatedPagePaths].sort(), null, 2) + '\\n')
+}
+
+function outputPathForPublicRoute(pathname) {
+  const segments = String(pathname).split('/').filter(Boolean)
+  if (!segments.length || segments.some((segment) => !/^[a-z0-9][a-z0-9-]*$/i.test(segment))) throw new Error('Unsafe prerender path: ' + pathname)
+  return path.join(root, 'public', ...segments, 'index.html')
+}
+
+function registerSectionLinks(sections) {
+  const visit = (node, parentHref = '') => {
+    const href = node.href || (parentHref ? parentHref + '/' + node.slug : '/' + node.slug)
+    categoryHrefBySlug.set(String(node.slug || '').toLowerCase(), href)
+    ;(node.aliases || []).forEach((alias) => categoryHrefBySlug.set(String(alias).toLowerCase(), href))
+    ;(node.children || []).forEach((child) => visit(child, href))
+  }
+  sections.forEach((section) => visit(section))
+}
+
+function storySummary(article) {
+  const source = article.metaDescription || article.summary || article.excerpt || article.content || article.body || article.text || ''
+  return articlePlainText(source).join(' ').replace(/\\s+/g, ' ').trim().slice(0, 220)
+}
+
+function storyCard(article, index = 0) {
+  const url = articleUrl(article)
+  const image = mediaUrl(article.featuredImage) || SITE_URL + '/icons/icon-512x512.png'
+  const summary = storySummary(article)
+  const stamp = isoStamp(publishedStamp(article))
+  const author = article.author && typeof article.author === 'object' ? article.author : null
+  const category = article.category && typeof article.category === 'object' ? article.category : null
+  const authorName = author && (author.fullName || author.username) || ''
+  const categoryPath = category && category.slug ? (categoryHrefBySlug.get(String(category.slug).toLowerCase()) || '/category/' + encodeURIComponent(category.slug)) : ''
+  const categoryMarkup = category && categoryPath ? '<a href="' + htmlEscape(categoryPath) + '">' + htmlEscape(category.name || 'News') + '</a>' : 'News'
+  const authorMarkup = authorName && author && author._id ? ' · By <a href="/user/' + encodeURIComponent(author._id) + '">' + htmlEscape(authorName) + '</a>' : (authorName ? ' · By ' + htmlEscape(authorName) : '')
+  const meta = categoryMarkup + (stamp ? ' · <time datetime="' + stamp + '">' + stamp.slice(0, 10) + '</time>' : '') + authorMarkup
+  return '<article class="radar-seo-story"><a href="' + htmlEscape(url) + '" aria-label="Read ' + htmlEscape(article.title) + '"><img src="' + htmlEscape(image) + '" alt="' + htmlEscape(article.title) + '" width="640" height="360" ' + (index > 5 ? 'loading="lazy"' : 'fetchpriority="high"') + ' /></a><div><p class="radar-seo-meta">' + meta + '</p><h2><a href="' + htmlEscape(url) + '">' + htmlEscape(article.title) + '</a></h2>' + (summary ? '<p>' + htmlEscape(summary) + '</p>' : '') + '<a class="radar-seo-read" href="' + htmlEscape(url) + '">Read full story</a></div></article>'
+}
 
 // Static article documents are written into public/ before Vite copies it to
 // dist/. Google and social crawlers therefore receive the real story metadata
@@ -191,7 +251,7 @@ function renderPrerenderedArticle(article, shell) {
     .replace(/<meta name="twitter:title" content="[^"]*"\s*\/?\s*>/i, `<meta name="twitter:title" content="${htmlEscape(title)}" />`)
     .replace(/<meta name="twitter:description" content="[^"]*"\s*\/?\s*>/i, `<meta name="twitter:description" content="${htmlEscape(description)}" />`)
     .replace(/<meta name="twitter:image" content="[^"]*"\s*\/?\s*>/i, `<meta name="twitter:image" content="${image}" />`)
-  const staticStory = `<main id="radar-prerendered-story"><article><header><p><a href="/">RADAR TIMES</a> / <a href="/articles">News</a></p><h1>${htmlEscape(article.title)}</h1>${description ? `<p>${htmlEscape(description)}</p>` : ''}${author?.fullName ? `<p>By ${htmlEscape(author.fullName)}</p>` : ''}${published ? `<time datetime="${published}">${published.slice(0, 10)}</time>` : ''}</header>${article.featuredImage ? `<figure><img src="${htmlEscape(image)}" alt="${htmlEscape(article.title)}" width="1200" height="675" /><figcaption>${htmlEscape(article.imageCaption || '')}</figcaption></figure>` : ''}<div>${body}</div></article></main>`
+  const staticStory = `<main id="radar-prerendered-story"><article><header><p><a href="/">RADAR TIMES</a> / <a href="/articles">News</a></p><h1>${htmlEscape(article.title)}</h1>${description ? `<p>${htmlEscape(description)}</p>` : ''}${author?.fullName || author?.username ? `<p>By ${author?._id ? `<a href="/user/${encodeURIComponent(author._id)}">` : ''}${htmlEscape(author.fullName || author.username)}${author?._id ? '</a>' : ''}</p>` : ''}${published ? `<time datetime="${published}">${published.slice(0, 10)}</time>` : ''}</header>${article.featuredImage ? `<figure><img src="${htmlEscape(image)}" alt="${htmlEscape(article.title)}" width="1200" height="675" /><figcaption>${htmlEscape(article.imageCaption || '')}</figcaption></figure>` : ''}<div>${body}</div></article></main>`
   html = html.replace('</head>', `<script type="application/ld+json">${safeSchema}</script>\\n</head>`)
   html = html.replace('<div id="app"></div>', `<div id="app">${staticStory}</div>`)
   return html
@@ -202,18 +262,7 @@ function renderPrerenderedListingPage(articles, shell, options) {
   const { pathname, title, description, heading, limit, pageType } = options
   const canonical = SITE_URL + pathname
   const stories = byNewest(articles.filter((article) => article?.slug && article?.title)).slice(0, limit)
-  const cards = stories.map((article, index) => {
-    const url = articleUrl(article)
-    const image = mediaUrl(article.featuredImage) || SITE_URL + '/icons/icon-512x512.png'
-    const summarySource = article.metaDescription || article.summary || article.excerpt || article.content || article.body || article.text || ''
-    const summary = articlePlainText(summarySource).join(' ').slice(0, 260)
-    const stamp = isoStamp(publishedStamp(article))
-    const author = article.author?.fullName || article.author?.username || ''
-    const meta = htmlEscape(article.category?.name || 'News') +
-      (stamp ? ' · <time datetime="' + stamp + '">' + stamp.slice(0, 10) + '</time>' : '') +
-      (author ? ' · By ' + htmlEscape(author) : '')
-    return '<article class="radar-seo-story"><a href="' + htmlEscape(url) + '" aria-label="Read ' + htmlEscape(article.title) + '"><img src="' + htmlEscape(image) + '" alt="' + htmlEscape(article.title) + '" width="640" height="360" ' + (index > 5 ? 'loading="lazy"' : 'fetchpriority="high"') + ' /></a><div><p class="radar-seo-meta">' + meta + '</p><h2><a href="' + htmlEscape(url) + '">' + htmlEscape(article.title) + '</a></h2>' + (summary ? '<p>' + htmlEscape(summary) + '</p>' : '') + '<a class="radar-seo-read" href="' + htmlEscape(url) + '">Read full story</a></div></article>'
-  }).join('\n')
+  const cards = stories.map((article, index) => storyCard(article, index)).join('\n')
   const schema = {
     '@context': 'https://schema.org',
     '@type': 'CollectionPage',
@@ -277,6 +326,7 @@ function writePrerenderedLandingPages(articles) {
     pageType: 'articles',
   })
   fs.writeFileSync(articlesPagePath, articlesPage)
+  recordGeneratedPage('articles.html')
   console.log('static landing pages: homepage and /articles generated with ' + Math.min(articles.length, 48) + ' published story links')
 }
 
@@ -291,6 +341,7 @@ function writePrerenderedArticles(articles) {
     const directory = path.join(outputRoot, article.slug)
     fs.mkdirSync(directory, { recursive: true })
     fs.writeFileSync(path.join(directory, 'index.html'), renderPrerenderedArticle(article, shell))
+    recordGeneratedPage('article/' + article.slug + '/index.html')
     written += 1
   }
   console.log(`static article pages: ${written} generated for Google and social crawlers`)

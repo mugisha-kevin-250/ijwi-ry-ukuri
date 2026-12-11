@@ -1,54 +1,62 @@
 import { Link, useLocation } from 'react-router-dom'
-import { Home, LayoutGrid, User, List } from 'lucide-react'
+import { Home, LayoutGrid, User, List, Search } from 'lucide-react'
 import { useI18n } from '../../context/I18nContext'
 import { useAuth } from '../../context/AuthContext'
 
 /**
- * The four things a reader on a phone actually reaches for.
- *
- * This bar has been asked for a search icon and then asked for a way in, twice
- * each, and the reason it can only hold four destinations is that the fifth makes
- * every label too small to read. Searching moved to the line under the masthead,
- * where it is a box you type in rather than an icon you hope opens something, so
- * this end of the bar is free to be the account again: "Profile" once you have
- * signed in, "Login" while you have not.
+ * Phone-first navigation. Five destinations cover the most common reader
+ * journeys and remain reachable without scrolling back to the top of a page.
  */
 export default function BottomNav() {
   const location = useLocation()
   const { user } = useAuth()
   const { t } = useI18n()
-  const isActive = (path: string) => location.pathname === path
-  // A member goes to their own page, the same address the header's avatar uses;
-  // the desk profile is the fallback for an account the API has not handed an id
-  // for in this session, which is rare enough that it should never 404.
-  const accountHref = user?._id ? `/user/${user._id}` : '/writer/profile'
+  const isActive = (path: string) => path === '/'
+    ? location.pathname === '/'
+    : location.pathname === path || location.pathname.startsWith(`${path}/`)
+  const accountHref = user?._id ? `/user/${user._id}` : '/login'
+
+  const itemClass = (active: boolean) =>
+    `relative flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 text-[11px] font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+      active ? 'text-blue-700 dark:text-blue-300' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+    }`
 
   return (
-    <nav translate="no" aria-label="Primary navigation" className="fixed bottom-0 left-0 right-0 z-40 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden">
-      <div className="mx-auto flex min-h-16 max-w-md items-center justify-around px-2 py-2">
-        <Link to="/" aria-current={isActive('/') ? 'page' : undefined} className={`flex flex-col items-center gap-1 text-xs ${isActive('/') ? 'text-blue-700' : 'text-slate-600'}`}>
-          <Home className="h-5 w-5" />
-          <span>{t('nav.home')}</span>
+    <nav
+      translate="no"
+      aria-label="Primary navigation"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200/90 bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-6px_24px_rgba(15,23,42,0.07)] backdrop-blur-xl dark:border-slate-700 dark:bg-slate-950/95 md:hidden"
+    >
+      <div className="mx-auto flex min-h-[64px] max-w-xl items-stretch justify-around gap-1 px-2 pt-1.5">
+        <Link to="/" aria-label={t('nav.home')} aria-current={isActive('/') ? 'page' : undefined} className={itemClass(isActive('/'))}>
+          {isActive('/') && <span className="absolute -top-1 h-0.5 w-8 rounded-full bg-blue-600" />}
+          <Home className="h-5 w-5" strokeWidth={isActive('/') ? 2.6 : 2} />
+          <span className="truncate">{t('nav.home')}</span>
         </Link>
-        <Link to="/articles" aria-current={isActive('/articles') ? 'page' : undefined} className={`flex flex-col items-center gap-1 text-xs ${isActive('/articles') ? 'text-blue-700' : 'text-slate-600'}`}>
-          <List className="h-5 w-5" />
-          <span>{t('nav.articles')}</span>
+        <Link to="/articles" aria-label={t('nav.articles')} aria-current={isActive('/articles') ? 'page' : undefined} className={itemClass(isActive('/articles'))}>
+          {isActive('/articles') && <span className="absolute -top-1 h-0.5 w-8 rounded-full bg-blue-600" />}
+          <List className="h-5 w-5" strokeWidth={isActive('/articles') ? 2.6 : 2} />
+          <span className="truncate">{t('nav.articles')}</span>
         </Link>
-        {/* Writing happens in the writer dashboard, so the phone bar carries the
-            sections instead of a publish button. */}
-        <Link to="/categories" aria-current={isActive('/categories') ? 'page' : undefined} className={`flex flex-col items-center gap-1 text-xs ${isActive('/categories') ? 'text-blue-700' : 'text-slate-600'}`}>
-          <LayoutGrid className="h-5 w-5" />
-          <span>{t('nav.categories')}</span>
+        <Link to="/search" aria-label={t('nav.search')} aria-current={isActive('/search') ? 'page' : undefined} className={itemClass(isActive('/search'))}>
+          {isActive('/search') && <span className="absolute -top-1 h-0.5 w-8 rounded-full bg-blue-600" />}
+          <Search className="h-5 w-5" strokeWidth={isActive('/search') ? 2.6 : 2} />
+          <span className="truncate">{t('nav.search')}</span>
         </Link>
-        {/* One icon, two honest names: it says what it opens, and it never shows
-            a "Profile" that would land a visitor on a page they cannot see. */}
+        <Link to="/categories" aria-label={t('nav.categories')} aria-current={isActive('/categories') ? 'page' : undefined} className={itemClass(isActive('/categories'))}>
+          {isActive('/categories') && <span className="absolute -top-1 h-0.5 w-8 rounded-full bg-blue-600" />}
+          <LayoutGrid className="h-5 w-5" strokeWidth={isActive('/categories') ? 2.6 : 2} />
+          <span className="truncate">{t('nav.categories')}</span>
+        </Link>
         <Link
-          to={user ? accountHref : '/login'}
-          aria-current={isActive(accountHref) || isActive('/login') ? 'page' : undefined}
-          className={`flex flex-col items-center gap-1 text-xs ${isActive(accountHref) || isActive('/login') ? 'text-blue-700' : 'text-slate-600'}`}
+          to={accountHref}
+          aria-label={user ? t('nav.profile') : t('nav.login')}
+          aria-current={isActive('/login') || (user?._id ? isActive(`/user/${user._id}`) : false) ? 'page' : undefined}
+          className={itemClass(isActive('/login') || (user?._id ? isActive(`/user/${user._id}`) : false))}
         >
+          {(isActive('/login') || (user?._id ? isActive(`/user/${user._id}`) : false)) && <span className="absolute -top-1 h-0.5 w-8 rounded-full bg-blue-600" />}
           <User className="h-5 w-5" />
-          <span>{user ? t('nav.profile') : t('nav.login')}</span>
+          <span className="truncate">{user ? t('nav.profile') : t('nav.login')}</span>
         </Link>
       </div>
     </nav>

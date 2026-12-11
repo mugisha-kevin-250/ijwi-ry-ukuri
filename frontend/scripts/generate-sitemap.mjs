@@ -330,6 +330,99 @@ function writePrerenderedLandingPages(articles) {
   console.log('static landing pages: homepage and /articles generated with ' + Math.min(articles.length, 48) + ' published story links')
 }
 
+async function writePrerenderedTopicPages(base, shell, categories, sections) {
+  const nodes = []
+  const collect = (node, sectionSlug, parentHref = '') => {
+    const href = node.href || (parentHref ? parentHref + '/' + node.slug : '/' + node.slug)
+    nodes.push({ node, sectionSlug, childSlug: parentHref ? node.slug : null, href })
+    ;(node.children || []).forEach((child) => collect(child, sectionSlug, href))
+  }
+  sections.forEach((section) => collect(section, section.slug))
+
+  for (const entry of nodes) {
+    try {
+      const suffix = entry.childSlug ? '/' + encodeURIComponent(entry.childSlug) : ''
+      const data = await json(base + '/sections/' + encodeURIComponent(entry.sectionSlug) + suffix + '?page=1&limit=12')
+      const stories = Array.isArray(data && data.articles) ? data.articles : []
+      if (stories.length < 3) continue
+      const name = entry.node.name || entry.node.title || entry.node.slug
+      const description = String(entry.node.description || ('Latest ' + name + ' news, reporting and analysis from Rwanda, Africa and around the world.')).trim()
+      const pathname = entry.href.startsWith('/') ? entry.href : '/' + entry.href
+      const page = renderPrerenderedListingPage(stories, shell, { pathname, title: name + ' News and Updates', description, heading: name + ' News', limit: 12, pageType: 'category' })
+      const destination = outputPathForPublicRoute(pathname)
+      fs.mkdirSync(path.dirname(destination), { recursive: true })
+      fs.writeFileSync(destination, page)
+      recordGeneratedPage(pathname.replace(/^\\//, '') + '/index.html')
+      generatedSectionPaths.add(pathname)
+    } catch (error) { console.warn('SEO section prerender skipped ' + entry.href + ': ' + error.message) }
+  }
+
+  const sectionSpellings = new Set()
+  const collectSpellings = (node) => {
+    ;[node.slug, ...(node.aliases || [])].forEach((value) => sectionSpellings.add(String(value).toLowerCase()))
+    ;(node.children || []).forEach(collectSpellings)
+  }
+  sections.forEach(collectSpellings)
+  for (const category of categories) {
+    if (!category || !category.slug || sectionSpellings.has(String(category.slug).toLowerCase())) continue
+    try {
+      const data = await json(base + '/categories/' + encodeURIComponent(category.slug) + '?page=1&limit=12')
+      const stories = Array.isArray(data && data.articles) ? data.articles : []
+      if (stories.length < 3) continue
+      const name = category.name || category.slug
+      const pathname = '/category/' + encodeURIComponent(category.slug)
+      const description = String(category.description || ('Latest ' + name + ' reporting and updates from the RADAR TIMES newsroom.')).trim()
+      const page = renderPrerenderedListingPage(stories, shell, { pathname, title: name + ' News and Updates', description, heading: name + ' News', limit: 12, pageType: 'category' })
+      const destination = outputPathForPublicRoute(pathname)
+      fs.mkdirSync(path.dirname(destination), { recursive: true })
+      fs.writeFileSync(destination, page)
+      recordGeneratedPage(pathname.replace(/^\\//, '') + '/index.html')
+      generatedCategoryPaths.add(String(category.slug))
+    } catch (error) { console.warn('SEO category prerender skipped ' + category.slug + ': ' + error.message) }
+  }
+  console.log('SEO taxonomy pages: ' + generatedSectionPaths.size + ' sections and ' + generatedCategoryPaths.size + ' custom categories generated with real published stories')
+}
+
+async function writePrerenderedAuthorPages(base, shell, articles) {
+  const authorIds = [...new Set(articles.map((article) => article && article.author && article.author._id).filter(Boolean).map(String))]
+  for (const id of authorIds) {
+    try {
+      const data = await json(base + '/writers/' + encodeURIComponent(id))
+      const writer = data && data.writer
+      const stories = Array.isArray(data && data.articles) ? byNewest(data.articles.filter((article) => article && article.slug && article.title)) : []
+      if (!writer || !stories.length) continue
+      const name = writer.fullName || writer.username || 'RADAR journalist'
+      const description = String(writer.bio || ('Read reporting and articles by ' + name + ', a contributor to RADAR TIMES.')).trim().slice(0, 220)
+      const pathname = '/user/' + encodeURIComponent(id)
+      const canonical = SITE_URL + pathname
+      const cards = stories.slice(0, 24).map((article, index) => storyCard(article, index)).join('\n')
+      const person = {
+        '@context': 'https://schema.org', '@type': 'ProfilePage', name: name + ' | RADAR TIMES', url: canonical,
+        mainEntity: { '@type': 'Person', name, description: writer.bio || undefined, image: writer.avatar ? mediaUrl(writer.avatar) : undefined, url: canonical, worksFor: { '@type': 'Organization', name: 'RADAR TIMES', url: SITE_URL + '/' } },
+        hasPart: { '@type': 'ItemList', numberOfItems: stories.length, itemListElement: stories.slice(0, 24).map((article, index) => ({ '@type': 'ListItem', position: index + 1, name: article.title, url: articleUrl(article) })) },
+      }
+      const safeSchema = JSON.stringify(person).replace(/</g, '\\u003c')
+      const avatar = writer.avatar ? mediaUrl(writer.avatar) : ''
+      const profile = '<main class="radar-seo-listing"><nav aria-label="Main navigation"><a href="/">RADAR TIMES</a><a href="/articles">All news</a><a href="/categories">Categories</a><a href="/authors">All journalists</a></nav><header><p class="radar-seo-eyebrow">RADAR TIMES · JOURNALIST PROFILE</p><h1>' + htmlEscape(name) + '</h1>' + (avatar ? '<img src="' + htmlEscape(avatar) + '" alt="' + htmlEscape(name) + '" width="120" height="120" style="width:120px;height:120px;object-fit:cover;border-radius:50%" />' : '') + '<p>' + htmlEscape(description) + '</p><p>' + stories.length + ' published ' + (stories.length === 1 ? 'story' : 'stories') + (writer.country ? ' · ' + htmlEscape(writer.country) : '') + '</p></header><section aria-label="Articles by ' + htmlEscape(name) + '">' + cards + '</section><footer><a href="/authors">Meet the RADAR newsroom</a> · <a href="/editorial-policy">Editorial policy</a> · <a href="/contact">Contact</a></footer></main>'
+      const page = shell
+        .replace(/<title>[\\s\\S]*?<\\/title>/i, '<title>' + htmlEscape(name) + ' - Journalist Profile | RADAR TIMES</title>')
+        .replace(/<meta name="description" content="[^"]*"\\s*\\/?\\s*>/i, '<meta name="description" content="' + htmlEscape(description) + '" />')
+        .replace(/<link rel="canonical" href="[^"]*"\\s*\\/?\\s*>/i, '<link rel="canonical" href="' + canonical + '" />')
+        .replace(/<meta property="og:type" content="[^"]*"\\s*\\/?\\s*>/i, '<meta property="og:type" content="profile" />')
+        .replace(/<meta property="og:title" content="[^"]*"\\s*\\/?\\s*>/i, '<meta property="og:title" content="' + htmlEscape(name) + ' | RADAR TIMES" />')
+        .replace(/<meta property="og:description" content="[^"]*"\\s*\\/?\\s*>/i, '<meta property="og:description" content="' + htmlEscape(description) + '" />')
+        .replace(/<meta property="og:url" content="[^"]*"\\s*\\/?\\s*>/i, '<meta property="og:url" content="' + canonical + '" />')
+        .replace('</head>', '<style>.radar-seo-listing{max-width:1120px;margin:0 auto;padding:24px 18px;color:#172033;font-family:Inter,Arial,sans-serif}.radar-seo-listing nav{display:flex;gap:18px;flex-wrap:wrap;padding:12px 0;border-bottom:1px solid #e5e7eb}.radar-seo-listing nav a,.radar-seo-listing a{color:#1456b8;text-decoration:none}.radar-seo-listing header{padding:28px 0 18px}.radar-seo-listing h1{font-size:clamp(28px,5vw,44px);line-height:1.12;font-weight:800;margin:8px 0}.radar-seo-listing header p{max-width:760px;line-height:1.7;color:#526071}.radar-seo-eyebrow{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#64748b}.radar-seo-story{display:grid;grid-template-columns:minmax(110px,220px) 1fr;gap:18px;padding:18px 0;border-top:1px solid #e5e7eb}.radar-seo-story img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;border-radius:10px}.radar-seo-story h2{font-size:20px;line-height:1.3;margin:6px 0}.radar-seo-story p{line-height:1.6;color:#526071}@media(max-width:600px){.radar-seo-story{grid-template-columns:1fr}.radar-seo-story img{max-height:220px}}</style><script type="application/ld+json">' + safeSchema + '</script>\\n</head>')
+        .replace('<div id="app"></div>', '<div id="app">' + profile + '</div>')
+      const destination = outputPathForPublicRoute(pathname)
+      fs.mkdirSync(path.dirname(destination), { recursive: true })
+      fs.writeFileSync(destination, page)
+      recordGeneratedPage('user/' + id + '/index.html')
+      generatedWriterIds.add(id)
+    } catch (error) { console.warn('SEO author prerender skipped ' + id + ': ' + error.message) }
+  }
+  console.log('SEO author profiles: ' + generatedWriterIds.size + ' profiles generated from published bylines')
+}
 function writePrerenderedArticles(articles) {
   const shellPath = path.join(root, 'index.html')
   if (!fs.existsSync(shellPath)) throw new Error('Cannot prerender articles: public/index.html is missing')

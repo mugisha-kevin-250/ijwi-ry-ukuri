@@ -38,6 +38,7 @@ export type PermissionName =
   | 'manageMusic'
   | 'runAiWriter'
   | 'managePlatform'
+  | 'manageNewsroomOperations'
 
 export interface User {
   _id: string

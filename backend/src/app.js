@@ -15,6 +15,7 @@ const auditRoutes = require('./routes/auditRoutes');
 const articleRoutes = require('./routes/articleRoutes');
 const editorRoutes = require('./routes/editorRoutes');
 const assignmentRoutes = require('./routes/assignmentRoutes');
+const newsroomWorkspaceRoutes = require('./routes/newsroomWorkspaceRoutes');
 const userRoutes = require('./routes/userRoutes');
 const notificationRoutes = require('./routes/notificationRoutes');
 const uploadRoutes = require('./routes/uploadRoutes');
@@ -375,6 +376,7 @@ app.use('/api/ai', readerAiLimiter, aiRoutes);
 // Assignment paths must be mounted before the public story router, whose
 // catch-all article routes would otherwise consume /api/assignments.
 app.use('/api/assignments', assignmentRoutes);
+app.use('/api/newsroom-workspace', newsroomWorkspaceRoutes);
 app.use('/api', publicRoutes);
 app.use('/api/writers', writerRoutes);
 app.use('/api/editor', editorRoutes);

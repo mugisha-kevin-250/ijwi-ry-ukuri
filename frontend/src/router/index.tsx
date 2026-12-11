@@ -78,6 +78,7 @@ const AdminAuditLogPage = lazy(() => import('../pages/admin/AdminAuditLogPage'))
 const AdminPayoutsPage = lazy(() => import('../pages/admin/AdminPayoutsPage'))
 const AdminSettingsPage = lazy(() => import('../pages/admin/AdminSettingsPage'))
 const AdminMusicPage = lazy(() => import('../pages/admin/AdminMusicPage'))
+const AdminNewsroomWorkspacePage = lazy(() => import('../pages/admin/AdminNewsroomWorkspacePage'))
 const AdminUserDetailPage = lazy(() => import('../pages/admin/AdminUserDetailPage'))
 const AdminUsersPage = lazy(() => import('../pages/admin/AdminUsersPage'))
 const AdminWritersPage = lazy(() => import('../pages/admin/AdminWritersPage'))
@@ -126,6 +127,7 @@ const PAGE_LOADERS: { path: string; load: () => Promise<unknown> }[] = [
   { path: '/radio', load: () => import('../pages/public/RadioPage') },
   { path: '/music', load: () => import('../pages/public/MusicShowbizPage') },
   { path: '/mugishaimekevin/music', load: () => import('../pages/admin/AdminMusicPage') },
+  { path: '/mugishaimekevin/newsroom', load: () => import('../pages/admin/AdminNewsroomWorkspacePage') },
   { path: '/search', load: () => import('../pages/public/SearchPage') },
   { path: '/library', load: () => import('../pages/public/MyLibraryPage') },
   { path: '/about', load: () => import('../pages/public/AboutPage') },
@@ -518,6 +520,7 @@ export const router = createBrowserRouter([
           { path: 'advertising', element: <RequireDesk staffDoor permissions={['manageAds']}><AdminAdsPage /></RequireDesk> },
           { path: 'settings', element: <RequireDesk staffDoor permissions={['manageSettings']}><AdminSettingsPage /></RequireDesk> },
           { path: 'music', element: <RequireDesk staffDoor permissions={['manageMusic']}><AdminMusicPage /></RequireDesk> },
+          { path: 'newsroom', element: <RequireDesk staffDoor permissions={['manageNewsroomOperations']}><AdminNewsroomWorkspacePage /></RequireDesk> },
         ],
       },
       // The admin sign-in sits outside every layout, so it is the one route that

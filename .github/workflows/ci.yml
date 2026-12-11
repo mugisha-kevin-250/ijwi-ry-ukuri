@@ -54,6 +54,8 @@ jobs:
       - name: Install
         # No backend lockfile is committed, so npm ci is not possible yet.
         run: npm install --no-audit --no-fund
+      - name: Syntax check newsroom API
+        run: node --check src/routes/newsroomWorkspaceRoutes.js && node --check src/models/NewsroomWorkspace.js
       - name: Test
         # The suite blanks MONGODB_URI and starts an in-memory MongoDB, so it
         # never needs a database and never touches a real one.

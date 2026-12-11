@@ -127,6 +127,7 @@ const PAGE_LOADERS: { path: string; load: () => Promise<unknown> }[] = [
   { path: '/radio', load: () => import('../pages/public/RadioPage') },
   { path: '/music', load: () => import('../pages/public/MusicShowbizPage') },
   { path: '/mugishaimekevin/music', load: () => import('../pages/admin/AdminMusicPage') },
+  { path: '/mugishaimekevin/newsroom', load: () => import('../pages/admin/AdminNewsroomWorkspacePage') },
   { path: '/search', load: () => import('../pages/public/SearchPage') },
   { path: '/library', load: () => import('../pages/public/MyLibraryPage') },
   { path: '/about', load: () => import('../pages/public/AboutPage') },

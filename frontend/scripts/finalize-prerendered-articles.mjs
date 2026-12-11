@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const dist = path.join(root, 'dist')
 const builtIndexPath = path.join(dist, 'index.html')
-const contentRoots = [path.join(dist, 'article'), path.join(dist, 'articles.html')]
+const contentRoots = [dist]
 
 if (!fs.existsSync(builtIndexPath)) {
   throw new Error('Production index.html is missing; cannot finalize prerendered articles')
@@ -53,10 +53,7 @@ function walk(directory) {
   })
 }
 
-const pages = contentRoots.flatMap((target) => {
-  if (!fs.existsSync(target)) return []
-  return fs.statSync(target).isFile() ? [target] : walk(target)
-})
+const pages = walk(dist).filter((pagePath) => pagePath !== builtIndexPath)
 let finalized = 0
 
 for (const pagePath of pages) {
@@ -72,6 +69,16 @@ for (const pagePath of pages) {
     moduleScript,
   )
   html = html.replace('</head>', '    ' + assetLinks + '\n  </head>')
+
+  const relativePage = path.relative(dist, pagePath).replace(/\\\\/g, '/')
+  const isGeneratedListing = !relativePage.startsWith('article/')
+  if (isGeneratedListing) {
+    const plain = html.replace(/<script\\b[^>]*>[\\s\\S]*?<\\/script\\s*>/gi, ' ').replace(/<style\\b[^>]*>[\\s\\S]*?<\\/style\\s*>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim()
+    const links = [...html.matchAll(/href=["']\\/article\\//g)].length + [...html.matchAll(/href=["']https:\\/\\/www\\.radartimes\\.2bd\\.net\\/article\\//g)].length
+    if (!/<h1[>\\s]/i.test(html) || !/<link rel=["']canonical["'] href=["']https:\\/\\/www\\.radartimes\\.2bd\\.net\\//i.test(html) || plain.length < 250 || links < (relativePage.startsWith('user/') ? 1 : 3)) {
+      throw new Error('Refusing to deploy thin prerendered public listing: ' + relativePage + ' (story links=' + links + ', readable characters=' + plain.length + ')')
+    }
+  }
 
   if (/\bsrc=["']\/src\/main\.tsx["']/.test(html)) {
     throw new Error('Development entry point remains in ' + path.relative(dist, pagePath))

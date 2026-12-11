@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Activity, CalendarDays, CheckCircle2, ClipboardList, FileText, Image, Megaphone, Mic2, Plus, RefreshCw, Search, Send, ShieldCheck, Users, Video } from 'lucide-react'
 import { apiClient } from '../../services/apiClient'
 import { useAuth } from '../../context/AuthContext'
@@ -43,7 +43,44 @@ export default function AdminNewsroomWorkspacePage() {
   const [priority, setPriority] = useState('normal')
   const [dueAt, setDueAt] = useState(() => localInput(new Date(Date.now() + 86400000)))
   const [sourceUrl, setSourceUrl] = useState('')
+  const [statusFilter, setStatusFilter] = useState('all')
+  const [priorityFilter, setPriorityFilter] = useState('all')
+  const [sortOrder, setSortOrder] = useState('recent')
   const activeDesk = DESKS.find((desk) => desk.kind === kind)!
+
+  // Filters operate on the records returned by the API; no sample counts or
+  // client-created records are presented as newsroom activity.
+  const visibleItems = useMemo(() => {
+    const now = Date.now()
+    const isClosed = (status: string) => ['published', 'completed', 'archived'].includes(status)
+    return items
+      .filter((item) => {
+        if (priorityFilter !== 'all' && item.priority !== priorityFilter) return false
+        if (statusFilter === 'attention' && !['needs_review', 'blocked'].includes(item.status)) return false
+        if (statusFilter === 'overdue') return Boolean(item.dueAt && new Date(item.dueAt).getTime() < now && !isClosed(item.status))
+        if (statusFilter !== 'all' && statusFilter !== 'attention' && statusFilter !== 'overdue' && item.status !== statusFilter) return false
+        return true
+      })
+      .sort((a, b) => {
+        if (sortOrder === 'deadline') return (a.dueAt ? new Date(a.dueAt).getTime() : Infinity) - (b.dueAt ? new Date(b.dueAt).getTime() : Infinity)
+        if (sortOrder === 'priority') {
+          const rank: Record<string, number> = { urgent: 0, high: 1, normal: 2, low: 3 }
+          return (rank[a.priority] ?? 4) - (rank[b.priority] ?? 4)
+        }
+        return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+      })
+  }, [items, priorityFilter, sortOrder, statusFilter])
+
+  const deskStats = useMemo(() => {
+    const now = Date.now()
+    const open = items.filter((item) => !['published', 'completed', 'archived'].includes(item.status))
+    return {
+      total: items.length,
+      attention: items.filter((item) => ['needs_review', 'blocked'].includes(item.status)).length,
+      urgent: items.filter((item) => item.priority === 'urgent' && !['published', 'completed', 'archived'].includes(item.status)).length,
+      overdue: open.filter((item) => item.dueAt && new Date(item.dueAt).getTime() < now).length,
+    }
+  }, [items])
 
   const load = useCallback(async () => {
     setLoading(true); setError('')
@@ -99,17 +136,17 @@ export default function AdminNewsroomWorkspacePage() {
         </button>
       </header>
 
-      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Current desk activity">
         {[
-          { label: 'Editorial planning', count: '01', text: 'Calendar and deadlines', icon: CalendarDays },
-          { label: 'Research & trust', count: '03', text: 'Sources, corrections, investigations', icon: ShieldCheck },
-          { label: 'Live & media', count: '04', text: 'Breaking, live, assets, audio', icon: Video },
-          { label: 'Audience distribution', count: '04', text: 'Social, newsletters, alerts, coordination', icon: Megaphone },
+          { label: 'Records in this desk', count: deskStats.total, text: 'Live records returned by the newsroom API', icon: ClipboardList, tone: 'text-blue-600' },
+          { label: 'Needs attention', count: deskStats.attention, text: 'Waiting for review or blocked', icon: ShieldCheck, tone: 'text-amber-600' },
+          { label: 'Urgent open work', count: deskStats.urgent, text: 'Urgent items not yet completed', icon: Activity, tone: 'text-rose-600' },
+          { label: 'Overdue', count: deskStats.overdue, text: 'Open items past their deadline', icon: CalendarDays, tone: 'text-orange-600' },
         ].map((card) => {
           const CardIcon = card.icon
           return <div key={card.label} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-            <div className="flex items-center justify-between"><span className="text-sm font-semibold text-slate-600 dark:text-slate-300">{card.label}</span><CardIcon className="h-5 w-5 text-blue-600" /></div>
-            <div className="mt-3 text-3xl font-black text-slate-950 dark:text-white">{card.count}</div>
+            <div className="flex items-center justify-between"><span className="text-sm font-semibold text-slate-600 dark:text-slate-300">{card.label}</span><CardIcon className={`h-5 w-5 ${card.tone}`} /></div>
+            <div className="mt-3 text-3xl font-black text-slate-950 dark:text-white">{loading ? '—' : card.count.toLocaleString()}</div>
             <p className="mt-1 text-xs text-slate-500">{card.text}</p>
           </div>
         })}
@@ -152,13 +189,28 @@ export default function AdminNewsroomWorkspacePage() {
           {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</div>}
           {notice && <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{notice}</div>}
 
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div><h3 className="font-bold text-slate-900 dark:text-white">Desk records</h3><p className="text-xs text-slate-500">Only records for this department are shown.</p></div>
-            <input aria-label="Search records" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search this desk…" className="w-full max-w-xs rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900" />
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div><h3 className="font-bold text-slate-900 dark:text-white">Desk records</h3><p className="text-xs text-slate-500">Search, prioritise and review the records returned for this department.</p></div>
+              <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">{visibleItems.length} of {items.length}</span>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+              <input aria-label="Search records" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search this desk…" className="min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900" />
+              <select aria-label="Filter by status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900">
+                <option value="all">All statuses</option><option value="attention">Needs attention</option><option value="overdue">Overdue</option>{STATUSES.map((status) => <option key={status} value={status}>{label(status)}</option>)}
+              </select>
+              <select aria-label="Filter by priority" value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900">
+                <option value="all">All priorities</option><option value="urgent">Urgent</option><option value="high">High</option><option value="normal">Normal</option><option value="low">Low</option>
+              </select>
+              <select aria-label="Sort records" value={sortOrder} onChange={(e) => setSortOrder(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900">
+                <option value="recent">Recently updated</option><option value="deadline">Nearest deadline</option><option value="priority">Highest priority</option>
+              </select>
+            </div>
           </div>
           {loading ? <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900">Loading newsroom records…</div> :
             items.length === 0 ? <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center dark:border-slate-700 dark:bg-slate-900"><ClipboardList className="mx-auto h-8 w-8 text-slate-400" /><p className="mt-3 font-semibold text-slate-800 dark:text-white">No records in this desk yet</p><p className="mt-1 text-sm text-slate-500">Create the first item to start coordinating this department.</p></div> :
-            <div className="space-y-3">{items.map((item) => <article key={item._id} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+            visibleItems.length === 0 ? <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center dark:border-slate-700 dark:bg-slate-900"><Search className="mx-auto h-8 w-8 text-slate-400" /><p className="mt-3 font-semibold text-slate-800 dark:text-white">No matching records</p><p className="mt-1 text-sm text-slate-500">Try another search or clear one of the filters.</p><button type="button" onClick={() => { setSearch(''); setStatusFilter('all'); setPriorityFilter('all'); setSortOrder('recent') }} className="mt-3 text-sm font-bold text-blue-700 hover:underline">Clear filters</button></div> :
+            <div className="space-y-3">{visibleItems.map((item) => <article key={item._id} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h4 className="font-bold text-slate-900 dark:text-white">{item.title}</h4><span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${item.priority === 'urgent' ? 'bg-rose-100 text-rose-800' : item.priority === 'high' ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-700'}`}>{label(item.priority)}</span></div><p className="mt-2 whitespace-pre-wrap text-sm text-slate-600 dark:text-slate-300">{item.body || 'No additional details.'}</p><div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500"><span>Updated {new Date(item.updatedAt).toLocaleString()}</span>{item.dueAt && <span>Due {new Date(item.dueAt).toLocaleString()}</span>}{item.assignedTo && <span>Assigned: {item.assignedTo.fullName || item.assignedTo.username}</span>}{item.sourceUrl && <a href={item.sourceUrl} target="_blank" rel="noreferrer" className="font-semibold text-blue-700 underline">Open source</a>}</div></div>
                 <select aria-label={`Status for ${item.title}`} value={item.status} onChange={(e) => void changeStatus(item, e.target.value)} className="rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200">{STATUSES.map((status) => <option key={status} value={status}>{label(status)}</option>)}</select>

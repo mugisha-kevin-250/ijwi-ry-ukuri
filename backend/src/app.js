@@ -376,6 +376,7 @@ app.use('/api/ai', readerAiLimiter, aiRoutes);
 // Assignment paths must be mounted before the public story router, whose
 // catch-all article routes would otherwise consume /api/assignments.
 app.use('/api/assignments', assignmentRoutes);
+app.use('/api/newsroom-workspace', newsroomWorkspaceRoutes);
 app.use('/api', publicRoutes);
 app.use('/api/writers', writerRoutes);
 app.use('/api/editor', editorRoutes);

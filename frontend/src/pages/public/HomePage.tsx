@@ -9,6 +9,7 @@ import {
   Heart,
   Mail,
   Share2,
+  Sparkles,
   TrendingUp,
   UserPlus,
   Users,
@@ -257,6 +258,15 @@ export default function HomePage() {
   const [loadingMore, setLoadingMore] = useState(false)
   const [loadError, setLoadError] = useState('')
   const [visibleLatest, setVisibleLatest] = useState(LATEST_PAGE_ONE)
+  // Readers can pin a coverage interest on this device. It is a lightweight
+  // preference, not a profile field or a change to the server-side news feed.
+  const [selectedInterest, setSelectedInterest] = useState(() => {
+    try {
+      return localStorage.getItem('radar-reader-interest') || 'all'
+    } catch {
+      return 'all'
+    }
+  })
   // Only a hint that prefills the box; the subscription itself lives on the
   // server. Older builds stored a list of addresses under the old brand name.
   const [newsletterEmail, setNewsletterEmail] = useState(() => {
@@ -385,6 +395,17 @@ export default function HomePage() {
   }, [latest])
 
   const sideStories = trending.filter((article) => article._id !== featured?._id).slice(0, 4)
+  const interestStories = selectedInterest === 'all'
+    ? latest.slice(0, 4)
+    : latest.filter((article) => sectionSlugOf(article) === selectedInterest).slice(0, 4)
+  const chooseInterest = (slug: string) => {
+    setSelectedInterest(slug)
+    try {
+      localStorage.setItem('radar-reader-interest', slug)
+    } catch {
+      // Private browsing can disable storage; discovery still works this visit.
+    }
+  }
   // No fallback here: showing the trending list under"Popular" would claim
   // those were the most-read stories when the read actually failed.
   const popularStories = popular
@@ -398,7 +419,7 @@ export default function HomePage() {
           the news. What the reader asks there is their own business. */}
       <AskRadarAi variant="strip" />
 
-      <main className="mx-auto max-w-7xl space-y-9 px-4 py-7 sm:px-6 lg:px-8 lg:py-9">
+      <main className="mx-auto max-w-7xl space-y-9 px-4 py-7 pb-28 sm:px-6 lg:px-8 lg:py-9 md:pb-9">
         {loadError && (
           <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
             <span>{loadError}</span>
@@ -420,6 +441,33 @@ export default function HomePage() {
               <div className="divide-y divide-slate-100">{sideStories.map((article, index) => <CompactStory key={article._id} article={article} index={index} />)}</div>
             ) : <p className="py-8 text-center text-sm text-slate-500">{t('home.emptyTrending')}</p>}
           </aside>
+        </section>
+
+        <section aria-labelledby="radar-discover-title" className="overflow-hidden rounded-2xl border border-blue-100 bg-gradient-to-br from-blue-50 via-white to-cyan-50 p-4 shadow-sm dark:border-slate-700 dark:from-slate-900 dark:via-slate-900 dark:to-slate-800 sm:p-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-700 text-white shadow-sm"><Sparkles className="h-4 w-4" /></span>
+              <div>
+                <h2 id="radar-discover-title" className="text-base font-extrabold text-slate-900 dark:text-white">Discover your RADAR</h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">Choose a topic to shape the stories shown here on this device.</p>
+              </div>
+            </div>
+            <span className="rounded-full bg-white/80 px-3 py-1 text-[11px] font-semibold text-blue-800 dark:bg-slate-800 dark:text-blue-200">Your interests</span>
+          </div>
+          <div className="-mx-1 mt-4 flex gap-2 overflow-x-auto px-1 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="group" aria-label="Choose news topic">
+            <button type="button" onClick={() => chooseInterest('all')} aria-pressed={selectedInterest === 'all'} className={`shrink-0 rounded-full px-4 py-2 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${selectedInterest === 'all' ? 'bg-blue-700 text-white shadow' : 'border border-slate-200 bg-white text-slate-700 hover:border-blue-300 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200'}`}>For everyone</button>
+            {SECTIONS.filter((section) => section.slug !== 'trending').map((section) => (
+              <button key={section.slug} type="button" onClick={() => chooseInterest(section.slug)} aria-pressed={selectedInterest === section.slug} className={`shrink-0 rounded-full px-4 py-2 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${selectedInterest === section.slug ? 'bg-blue-700 text-white shadow' : 'border border-slate-200 bg-white text-slate-700 hover:border-blue-300 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200'}`}>{t(section.labelKey)}</button>
+            ))}
+          </div>
+          <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            {interestStories.map((article) => <CompactStory key={article._id} article={article} />)}
+            {!loading && interestStories.length === 0 && <p className="col-span-full rounded-xl border border-dashed border-slate-300 bg-white/70 p-4 text-sm text-slate-500 dark:border-slate-600 dark:bg-slate-800">No recent stories in this topic yet. Choose another topic to keep exploring.</p>}
+            {loading && <p className="col-span-full p-3 text-sm text-slate-500">Finding stories for you…</p>}
+          </div>
+          <div className="mt-3 flex justify-end">
+            <Link to={selectedInterest === 'all' ? '/articles' : `/${selectedInterest}`} className="inline-flex min-h-10 items-center gap-1 rounded-lg px-3 text-xs font-bold text-blue-800 transition hover:bg-white dark:text-blue-300 dark:hover:bg-slate-800">Explore this topic <ChevronRight className="h-4 w-4" /></Link>
+          </div>
         </section>
 
         {specialStories.length > 0 && (

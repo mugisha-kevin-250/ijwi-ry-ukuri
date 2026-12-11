@@ -639,8 +639,7 @@ async function main() {
   }
 
   articles = indexableArticles
-  writePrerenderedArticles(articles)
-  writePrerenderedLandingPages(articles)
+  cleanPreviousGeneratedPages()
   try {
     categories = (await json(`${base}/categories`))?.categories ?? []
   } catch (error) {
@@ -652,6 +651,13 @@ async function main() {
   } catch (error) {
     console.warn(`sitemap: could not read the section tree (${error.message}); falling back to category feeds`)
   }
+  registerSectionLinks(sections)
+  const shellPath = path.join(root, 'index.html')
+  const shell = fs.readFileSync(shellPath, 'utf8')
+  writePrerenderedArticles(articles)
+  writePrerenderedLandingPages(articles)
+  await writePrerenderedTopicPages(base, shell, categories, sections)
+  await writePrerenderedAuthorPages(base, shell, articles)
 
   // Every spelling the tree already claims, so a topic never appears twice.
   const sectionSpellings = new Set()
@@ -717,7 +723,7 @@ async function main() {
     files.push({
       name: 'sitemap-sections.xml',
       xml: urlset(
-        sectionHrefs.map((href) => urlEntry(`${SITE_URL}${href}`, latestArticle, '0.7', 'daily'))
+        sectionHrefs.filter((href) => generatedSectionPaths.has(href)).map((href) => urlEntry(`${SITE_URL}${href}`, latestArticle, '0.7', 'daily'))
       ),
     })
   }
@@ -728,7 +734,7 @@ async function main() {
     name: 'sitemap-categories.xml',
     xml: urlset(
       categories
-        .filter((c) => c?.slug && !sectionSpellings.has(String(c.slug).toLowerCase()))
+        .filter((c) => c?.slug && !sectionSpellings.has(String(c.slug).toLowerCase()) && generatedCategoryPaths.has(String(c.slug)))
         .map((c) => urlEntry(`${SITE_URL}/category/${c.slug}`, latestArticle, '0.6', 'daily'))
     ),
   })
@@ -745,6 +751,7 @@ async function main() {
     name: 'sitemap-writers.xml',
     xml: urlset(
       [...authors.entries()]
+        .filter(([id]) => generatedWriterIds.has(String(id)))
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([id, lastmod]) => urlEntry(`${SITE_URL}/user/${id}`, lastmod, '0.5', 'weekly'))
     ),
@@ -776,6 +783,7 @@ ${written
 </sitemapindex>
 `
   const indexUrl = write('sitemap.xml', index)
+  saveGeneratedPageManifest()
 
   console.log(`sitemap index:     ${indexUrl}`)
   for (const { url } of written) console.log(`  -> ${url}`)

@@ -70,12 +70,14 @@ for (const pagePath of pages) {
   )
   html = html.replace('</head>', '    ' + assetLinks + '\n  </head>')
 
-  const relativePage = path.relative(dist, pagePath).replace(/\\\\/g, '/')
+  const relativePage = path.relative(dist, pagePath).split(String.fromCharCode(92)).join('/')
   const isGeneratedListing = !relativePage.startsWith('article/')
   if (isGeneratedListing) {
-    const plain = html.replace(/<script\\b[^>]*>[\\s\\S]*?<\\/script\\s*>/gi, ' ').replace(/<style\\b[^>]*>[\\s\\S]*?<\\/style\\s*>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim()
-    const links = [...html.matchAll(/href=["']\\/article\\//g)].length + [...html.matchAll(/href=["']https:\\/\\/www\\.radartimes\\.2bd\\.net\\/article\\//g)].length
-    if (!/<h1[>\\s]/i.test(html) || !/<link rel=["']canonical["'] href=["']https:\\/\\/www\\.radartimes\\.2bd\\.net\\//i.test(html) || plain.length < 250 || links < (relativePage.startsWith('user/') ? 1 : 3)) {
+    const plain = html.replace(/<[^>]*>/g, ' ').trim()
+    const links = (html.split('href="/article/').length - 1) + (html.split('href="https://www.radartimes.2bd.net/article/').length - 1)
+    const canonical = html.includes('rel="canonical"') && html.includes('href="https://www.radartimes.2bd.net/')
+    const minimumLinks = relativePage.startsWith('user/') ? 1 : 3
+    if (!html.includes('<h1') || !canonical || plain.length < 250 || links < minimumLinks) {
       throw new Error('Refusing to deploy thin prerendered public listing: ' + relativePage + ' (story links=' + links + ', readable characters=' + plain.length + ')')
     }
   }

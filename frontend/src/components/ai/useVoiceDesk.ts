@@ -44,9 +44,15 @@ function recognitionCtor(): (new () => Recognition) | null {
 
 /** Browsers name their voices by region, and Kinyarwanda has no voice to pick. */
 function voiceFor(language: string) {
-  if (language === 'fr') return 'fr-FR'
-  if (language === 'rw') return 'en-GB'
-  return 'en-US'
+  const normalized = String(language || 'en').toLowerCase()
+  if (normalized.startsWith('fr')) return 'fr-FR'
+  if (normalized.startsWith('rw')) return 'en-GB'
+  if (normalized.startsWith('pt')) return 'pt-PT'
+  if (normalized.startsWith('sw')) return 'sw-KE'
+  if (normalized.startsWith('en-gb')) return 'en-GB'
+  if (normalized.startsWith('en-au')) return 'en-AU'
+  if (normalized.startsWith('en')) return 'en-US'
+  return normalized
 }
 
 /**
@@ -303,54 +309,70 @@ export function useVoiceDesk({ language, onQuestion }: { language: string; onQue
    */
   const say = useCallback(
     (text: string) => {
-      const clean = String(text || '').trim()
-      // Text chat answers stay silent. Speech is reserved for an explicitly
-      // active voice-chat session, regardless of the saved voice preference.
+      const clean = String(text || '').replace(/\\s+/g, ' ').trim()
       if (!chatRef.current) return
-      // The conversation this sentence belongs to. A sentence cancelled because
-      // the reader stopped the chat and started it again must not hand the
-      // microphone to the new one on top of the listener that already has it.
+
       const session = chatSession.current
       const handBack = () => {
         if (!alive.current || !chatRef.current || chatSession.current !== session) return
-        armAgain(220)
+        armAgain(260)
       }
-      if (!voiceSupported || !clean) {
+      if (!voiceSupported || !clean || !speakRef.current) {
         handBack()
         return
       }
-      // A reader who turned speaking off is still in a voice chat: the desk has
-      // nothing to say out loud, so it gives the floor straight back rather
-      // than going quiet and deaf at the same moment.
-      if (!speakRef.current) {
-        handBack()
-        return
-      }
+
       window.speechSynthesis.cancel()
-      const utterance = new SpeechSynthesisUtterance(clean.slice(0, 1200))
       const lang = voiceFor(language)
       const chosen = pickVoice(lang, voices.current)
-      if (chosen) {
-        utterance.voice = chosen
-        utterance.lang = chosen.lang || lang
-      } else {
-        utterance.lang = lang
+      const chunks: string[] = []
+      let remaining = clean
+      while (remaining.length > 0) {
+        if (remaining.length <= 220) {
+          chunks.push(remaining)
+          break
+        }
+        const windowText = remaining.slice(0, 220)
+        const boundary = Math.max(
+          windowText.lastIndexOf('. '),
+          windowText.lastIndexOf('? '),
+          windowText.lastIndexOf('! '),
+          windowText.lastIndexOf('; '),
+          windowText.lastIndexOf(', '),
+          windowText.lastIndexOf(' '),
+        )
+        const cut = boundary > 100 ? boundary + 1 : 220
+        chunks.push(remaining.slice(0, cut).trim())
+        remaining = remaining.slice(cut).trim()
       }
-      utterance.rate = 1.02
-      // A little above the device's own pitch, which is how a person hears the
-      // difference between a voice reading a sentence and a voice speaking it.
-      utterance.pitch = 1.1
-      utterance.onstart = () => setSpeaking(true)
-      utterance.onend = () => {
-        setSpeaking(false)
-        handBack()
+
+      let index = 0
+      const speakNext = () => {
+        if (!alive.current || !chatRef.current || chatSession.current !== session) return
+        if (index >= chunks.length) {
+          setSpeaking(false)
+          handBack()
+          return
+        }
+        const utterance = new SpeechSynthesisUtterance(chunks[index++])
+        utterance.lang = chosen?.lang || lang
+        if (chosen) utterance.voice = chosen
+        // Slightly slower delivery and modest pitch improve intelligibility on
+        // laptop speakers and phone speakers without making the voice robotic.
+        utterance.rate = 0.94
+        utterance.pitch = 1.04
+        utterance.volume = 1
+        utterance.onstart = () => setSpeaking(true)
+        utterance.onend = speakNext
+        utterance.onerror = () => {
+          setSpeaking(false)
+          handBack()
+        }
+        window.speechSynthesis.speak(utterance)
       }
-      utterance.onerror = () => {
-        setSpeaking(false)
-        handBack()
-      }
+
       setSpeaking(true)
-      window.speechSynthesis.speak(utterance)
+      speakNext()
     },
     [armAgain, language, voiceSupported],
   )

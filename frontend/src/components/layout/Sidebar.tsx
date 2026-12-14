@@ -100,7 +100,7 @@ const navigation = {
           <Icon className="h-6 w-6 text-cyan-300" aria-hidden="true" />
           {!isCollapsed && (
             <span className="hidden truncate text-lg font-bold text-white md:block">
-              RwandaNow
+              RADAR
             </span>
           )}
         </div>

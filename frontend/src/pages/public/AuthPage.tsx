@@ -52,7 +52,7 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
     <main className="mx-auto flex min-h-[calc(100vh-9rem)] max-w-6xl items-center justify-center px-4 py-12">
       <div className="grid w-full max-w-4xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl md:grid-cols-[0.9fr_1.1fr]">
         <aside className="hidden flex-col justify-between bg-gradient-to-br from-[#062b52] to-blue-700 p-9 text-white md:flex">
-          <Link to="/" className="text-xl font-black tracking-tight">Rwanda<span className="text-cyan-300">Now</span></Link>
+          <Link to="/" className="text-xl font-black tracking-tight">RADAR</Link>
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.2em] text-cyan-200">Stay informed</p>
             <h1 className="mt-3 text-3xl font-extrabold leading-tight">The stories shaping Rwanda, all in one place.</h1>
